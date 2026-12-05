@@ -1,6 +1,6 @@
 // Deno tests for the daily statistics with a mocked Instagram API: npm run test:functions
 import { assertEquals } from "jsr:@std/assert@1";
-import { analyticsMetrics, collectStats, parseInsights, reportRows, yppMetrics, type MediaRow, type StatsStore } from "./stats.ts";
+import { analyticsMetrics, backfillAccountDays, collectStats, zurichMidnight, parseInsights, reportRows, yppMetrics, type MediaRow, type StatsStore } from "./stats.ts";
 
 const NOW = new Date("2026-10-20T04:23:00Z");
 
@@ -130,4 +130,19 @@ Deno.test("yppMetrics: long-form hours of a year and Shorts views of 90 days, on
   assertEquals(yppMetrics([{ creatorContentType: "LONG_FORM", estimatedMinutesWatched: 120.6 }], [{ creatorContentType: "SHORTS", views: 9 }]), { watch_minutes_long_365d: 121, shorts_views_90d: 9 });
   assertEquals(yppMetrics([], []), {});
   assertEquals(yppMetrics([], [{ creatorContentType: "LONG_FORM", views: 3 }]), { shorts_views_90d: 0 });
+});
+
+Deno.test("backfill: past days only, Swiss midnight to midnight, marked as backfilled", async () => {
+  assertEquals(zurichMidnight("2026-11-26"), Date.UTC(2026, 10, 25, 23) / 1000); // CET = UTC+1
+  assertEquals(zurichMidnight("2026-07-01"), Date.UTC(2026, 5, 30, 22) / 1000); // CEST = UTC+2
+  const { store, accountDays } = fakeStore();
+  const seen: string[] = [];
+  const { fn } = mockFetch({
+    "IG1/insights": (p: Record<string, string>) => { seen.push(`${p.since}-${p.until}`); return { data: [{ name: "reach", total_value: { value: 500 } }, { name: "views", total_value: { value: 800 } }] }; },
+  });
+  const res = await backfillAccountDays({ store, fetch: fn, now: () => NOW }, ["2026-10-19", "2026-10-18", "2026-10-20", "bad", "2026-10-19"]);
+  assertEquals(res, [{ account: "fly_downwind", status: "ok", media: 2, note: "2 von 2 Tagen nachgeholt" }]);
+  assertEquals(accountDays.map((d) => d.day), ["2026-10-18", "2026-10-19"]); // today and junk are skipped, sorted, once
+  assertEquals(accountDays[0].metrics, { reach: 500, views: 800, backfilled: 1 });
+  assertEquals(seen[0], `${zurichMidnight("2026-10-18")}-${zurichMidnight("2026-10-18") + 86400}`);
 });

@@ -1,5 +1,6 @@
 // npm run social -- stats [--app downwind|leesidelab] [--days 28] [--json] [--refresh]
 // Reads the daily Instagram statistics from QNH Core (tables social_account_stats / social_media_stats).
+// --backfill asks social-publish for the missing Instagram account days of the last 30 days (op stats-backfill).
 // --refresh first asks social-publish to fetch today's numbers (otherwise the daily job at ~06:23 does it).
 import { fail } from "./qnh-session.mjs";
 
@@ -14,6 +15,25 @@ export async function stats(sb, a) {
     const { data, error } = await sb.functions.invoke("social-publish", { body: { op: "stats" } });
     if (error) fail(`Abholen fehlgeschlagen: ${(await error.context?.json?.().catch(() => null))?.error ?? error.message}`);
     for (const r of data?.results ?? []) if (!a.json) console.log(`↻ @${r.account}: ${r.status === "ok" ? `${r.media} Beiträge, ${r.followers ?? "?"} Follower` : r.error}`);
+  }
+  if (a.backfill) {
+    const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const { data: accs } = await sb.from("social_accounts").select("id, handle").eq("platform", "instagram").eq("active", true);
+    const { data: have } = await sb.from("social_account_stats").select("account_id, day").gte("day", from);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
+    const missing = new Set();
+    for (let t = Date.parse(from); ; t += 864e5) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (d >= today) break;
+      for (const acc of accs ?? []) if (!(have ?? []).some((h) => h.account_id === acc.id && h.day === d)) missing.add(d);
+    }
+    if (!missing.size) console.log("Keine fehlenden Tage.");
+    else {
+      console.log(`Fehlende Tage: ${[...missing].sort().join(", ")}`);
+      const { data, error } = await sb.functions.invoke("social-publish", { body: { op: "stats-backfill", days: [...missing] } });
+      if (error) fail(`Nachholen fehlgeschlagen: ${(await error.context?.json?.().catch(() => null))?.error ?? error.message}`);
+      for (const r of data?.results ?? []) console.log(`↻ @${r.account}: ${r.status === "ok" ? r.note : r.error}`);
+    }
   }
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   const { data: accounts, error: e1 } = await sb.from("social_accounts").select("id, app_id, handle");

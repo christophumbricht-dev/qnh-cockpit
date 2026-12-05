@@ -218,3 +218,37 @@ export async function collectStats(deps: StatsDeps, mediaLimit = 50): Promise<St
   }
   return out;
 }
+
+// Missing account days (op "stats-backfill", 3.12.2026: the daily run was down 26.11. to 1.12.).
+// Instagram gives each past day as total_value with since/until (Swiss midnight to midnight).
+// Only the insight metrics come back; follower numbers exist only for the day they were read.
+export const zurichMidnight = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  const utc = Date.UTC(y, m - 1, d);
+  const asZurich = new Date(new Date(utc).toLocaleString("en-US", { timeZone: "Europe/Zurich" })).getTime();
+  const asUtc = new Date(new Date(utc).toLocaleString("en-US", { timeZone: "UTC" })).getTime();
+  return Math.round((utc - (asZurich - asUtc)) / 1000);
+};
+
+export async function backfillAccountDays(deps: StatsDeps, days: string[]): Promise<StatsResult[]> {
+  const ok = [...new Set(days)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < zurichDay(deps.now())).sort().slice(0, 31);
+  const out: StatsResult[] = [];
+  for (const acc of await deps.store.accounts()) {
+    if (!acc.active || acc.platform !== "instagram") continue;
+    try {
+      const g = graph(deps.fetch, IG_HOST, await deps.store.token(acc.id));
+      let saved = 0;
+      for (const day of ok) {
+        const since = zurichMidnight(day);
+        const metrics = await tolerant(async (ms) => parseInsights(await g.get(`${acc.remote_id}/insights`, { metric: ms.join(","), period: "day", metric_type: "total_value", since, until: since + 86400 })), ACCOUNT_METRICS);
+        if (!Object.keys(metrics).length) continue;
+        await deps.store.saveAccountDay(acc.id, day, { ...metrics, backfilled: 1 });
+        saved++;
+      }
+      out.push({ account: acc.handle, status: "ok", media: saved, note: `${saved} von ${ok.length} Tagen nachgeholt` });
+    } catch (err) {
+      out.push({ account: acc.handle, status: "failed", error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return out;
+}

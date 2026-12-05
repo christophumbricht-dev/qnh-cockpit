@@ -5,6 +5,7 @@
 //                                    long YouTube videos go up privately up to a day ahead and go public on time)
 // POST { op: "refresh-tokens" }      refresh Instagram tokens that expire within 20 days (weekly cron)
 // POST { op: "cleanup" }             delete videos 1 day and all files 14 days after publishing (daily cron)
+// POST { op: "stats-backfill", days: ["2026-11-26", …] }  missing Instagram account days (up to 31, only past days)
 // POST { op: "stats" }               Instagram statistics per account and media item (daily cron, or the CLI)
 //                                    + prepared answers below our own first comments that are due (sendDueReplies)
 // POST { op: "comments" }            fetch new comments on our Instagram posts and YouTube videos (cron every 15 min),
@@ -33,7 +34,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { cleanup, FinalError, publishDue, refreshTokens, type Deps } from "./publish.ts";
 import { supabaseStore } from "./store.ts";
 import { followUpYoutube, preuploadYoutube } from "./youtube.ts";
-import { collectStats } from "./stats.ts";
+import { backfillAccountDays, collectStats } from "./stats.ts";
 import { collectCompetitors } from "./competitors.ts";
 import { runOutreach, translateGerman } from "./outreach.ts";
 import { elevenlabsCredits } from "./elevenlabs.ts";
@@ -139,6 +140,7 @@ Deno.serve(async (req) => {
       }
       return json({ results, competitors });
     }
+    if (op === "stats-backfill") return json({ results: await backfillAccountDays({ store, fetch, now: deps.now, google }, Array.isArray(body.days) ? body.days.map(str) : []) });
     if (op === "competitors") return json({ results: await collectCompetitors({ store, fetch, now: deps.now, google }, str(body.competitor_id) || undefined) });
     if (op === "comments") {
       const results = await fetchComments(cdeps);
