@@ -274,7 +274,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   const YT_STAT_COLS = [["views", "Views"], ["likes", "Likes"], ["comments", "Kommentare"], ["watch_minutes", "Wiedergabe (Min.)"], ["avg_view_pct", "Ø angesehen"], ["ctr", "Klickrate"]];
   const PCT_COLS = new Set(["avg_view_pct", "ctr"]);
   const statCell = (k, v) => (v == null ? "–" : PCT_COLS.has(k) ? `${Math.round(v)} %` : num(Math.round(v)));
-  const KIND_LABEL = { FEED: "Bild", CAROUSEL: "Karussell", REELS: "Reel", STORY: "Story", SHORT: "Short" };
+  const KIND_LABEL = { FEED: "Bild", CAROUSEL: "Karussell", REELS: "Reel", STORY: "Story", SHORT: "Short", VIDEO: "Video" };
   async function loadStats(force = false) {
     const st = S.social;
     if (st.stats?.loading || (st.stats?.value && !force && st.stats.days === st.statsDays)) return;

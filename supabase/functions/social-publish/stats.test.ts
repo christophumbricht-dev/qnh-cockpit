@@ -96,20 +96,25 @@ Deno.test("YouTube: channel totals and per-video views/likes/comments", async ()
           ? body({ columnHeaders: [{ name: "creatorContentType" }, { name: "views" }], rows: [["SHORTS", 52000], ["LONG_FORM", 300]] })
           : body({ columnHeaders: [{ name: "creatorContentType" }, { name: "views" }, { name: "estimatedMinutesWatched" }], rows: [["LONG_FORM", 900, 7212.4], ["SHORTS", 60000, 9000]] });
       }
-      if (url.searchParams.get("dimensions") === "video") return body({ columnHeaders: [{ name: "video" }, { name: "estimatedMinutesWatched" }, { name: "averageViewDuration" }, { name: "averageViewPercentage" }], rows: [["abc_DEF-123", 30, 245, 61.2]] });
+      if (url.searchParams.get("dimensions") === "video") return body({ columnHeaders: [{ name: "video" }, { name: "views" }, { name: "estimatedMinutesWatched" }, { name: "averageViewDuration" }, { name: "averageViewPercentage" }], rows: [["abc_DEF-123", 200, 30, 245, 61.2]] });
       return body({ columnHeaders: [{ name: "views" }, { name: "estimatedMinutesWatched" }, { name: "averageViewDuration" }, { name: "averageViewPercentage" }, { name: "subscribersGained" }], rows: [[400, 90, 20, 55.5, 3]] });
     }
     if (url.pathname.endsWith("/channels")) return body({ items: [{ statistics: { subscriberCount: "12", viewCount: "8100", videoCount: "3" }, contentDetails: { relatedPlaylists: { uploads: "UU123" } } }] });
-    if (url.pathname.endsWith("/playlistItems")) return body({ items: [{ contentDetails: { videoId: "abc_DEF-123" } }] });
-    if (url.pathname.endsWith("/videos")) return body({ items: [{ id: "abc_DEF-123", snippet: { title: "Föhn, part 1 #Shorts", publishedAt: "2026-10-21T13:17:00Z" }, statistics: { viewCount: "540", likeCount: "21", commentCount: "4" } }] });
+    if (url.pathname.endsWith("/playlistItems")) return body({ items: [{ contentDetails: { videoId: "abc_DEF-123" } }, { contentDetails: { videoId: "long_video1" } }] });
+    if (url.pathname.endsWith("/videos")) return body({ items: [
+      { id: "abc_DEF-123", snippet: { title: "Föhn, part 1 #Shorts", publishedAt: "2026-10-21T13:17:00Z" }, statistics: { viewCount: "540", likeCount: "21", commentCount: "4" }, contentDetails: { duration: "PT52S" } },
+      { id: "long_video1", snippet: { title: "Föhn explained", publishedAt: "2026-10-25T15:00:00Z" }, statistics: { viewCount: "90" }, contentDetails: { duration: "PT12M5S" } },
+    ] });
     return new Response("{}", { status: 404 });
   }) as typeof fetch;
   const res = await collectStats({ store, fetch: fn, now: () => NOW, google: { clientId: "C", clientSecret: "S" } });
-  assertEquals(res, [{ account: "leesidelab", status: "ok", media: 1, followers: 12 }]);
+  assertEquals(res, [{ account: "leesidelab", status: "ok", media: 2, followers: 12 }]);
   assertEquals(days[0].metrics, { followers_count: 12, views_total: 8100, media_count: 3, views_28d: 400, watch_minutes_28d: 90, avg_view_duration_28d: 20, avg_view_pct_28d: 55.5, subscribers_gained_28d: 3, watch_minutes_long_365d: 7212, shorts_views_90d: 52000 });
   assertEquals(media[0].kind, "SHORT");
   assertEquals(media[0].permalink, "https://youtube.com/shorts/abc_DEF-123");
+  // the views of today (Data API) win over the Analytics views that end two days ago
   assertEquals(media[0].metrics, { views: 540, likes: 21, comments: 4, watch_minutes: 30, avg_view_duration: 245, avg_view_pct: 61.2 });
+  assertEquals([media[1].kind, media[1].permalink], ["VIDEO", "https://www.youtube.com/watch?v=long_video1"]);
 });
 
 Deno.test("youtube analytics: report rows become our metric names", () => {

@@ -4,6 +4,7 @@
 // each metric is asked for alone and the ones it refuses are left out.
 import { graph, GraphError, IG_HOST, type FetchFn } from "./graph.ts";
 import { accessToken, parse, youtube, type GoogleConfig } from "./google.ts";
+import { SHORT_MAX_S, durationSeconds } from "./competitors.ts";
 
 export type StatsAccount = { id: string; platform: string; remote_id: string; handle: string; active: boolean };
 export type MediaRow = {
@@ -152,12 +153,18 @@ async function youtubeStats(deps: StatsDeps, acc: StatsAccount, day: string, lim
 
     const rows: MediaRow[] = [];
     if (ids.length) {
-      for (const v of (await yt.get("videos", { part: "snippet,statistics", id: ids.join(",") })).items ?? []) {
+      for (const v of (await yt.get("videos", { part: "snippet,statistics,contentDetails", id: ids.join(",") })).items ?? []) {
         const st = v.statistics ?? {}, m: Record<string, number> = {};
         for (const [k, val] of [["views", n(st.viewCount)], ["likes", n(st.likeCount)], ["comments", n(st.commentCount)]] as const) if (typeof val === "number") m[k] = val;
+        // a long video (over 3 minutes) is no Short: own kind and the normal link (unknown length: Short as before)
+        const dur = durationSeconds(v.contentDetails?.duration);
+        const long = dur != null && dur > SHORT_MAX_S;
         rows.push({
-          media_id: String(v.id), account_id: acc.id, day, kind: "SHORT",
-          permalink: `https://youtube.com/shorts/${v.id}`, caption: String(v.snippet?.title ?? "").slice(0, 300), posted_at: v.snippet?.publishedAt ?? null, metrics: { ...m, ...perVideo.get(String(v.id)) },
+          media_id: String(v.id), account_id: acc.id, day, kind: long ? "VIDEO" : "SHORT",
+          permalink: long ? `https://www.youtube.com/watch?v=${v.id}` : `https://youtube.com/shorts/${v.id}`, caption: String(v.snippet?.title ?? "").slice(0, 300), posted_at: v.snippet?.publishedAt ?? null,
+          // views, likes, comments from the Data API (today); Analytics ends two days ago and only adds watch time,
+          // view percentage and click rate (Chief of Staff 5.12.2026: Analytics «views» showed 200 instead of 877)
+          metrics: { ...perVideo.get(String(v.id)), ...m },
         });
       }
     }
