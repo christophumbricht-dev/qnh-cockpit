@@ -52,7 +52,7 @@ Deno.test("collects account numbers and every media item; refused metrics are le
       { id: "17900000000000002", media_type: "CAROUSEL_ALBUM", media_product_type: "FEED", caption: "Launch", timestamp: "2026-10-16T16:01:00+0000", like_count: 30, comments_count: 4 },
     ] },
     "IG1/stories": { data: [] },
-    "17900000000000001/insights": insights({ reach: 200, views: 310, saved: 9, ig_reels_avg_watch_time: 6400 }),
+    "17900000000000001/insights": insights({ reach: 200, views: 310, saved: 9, ig_reels_avg_watch_time: 6400, reels_skip_rate: 53.7, ig_reels_video_view_total_time: 1984000 }),
     "17900000000000002/insights": insights({ reach: 90, views: 150, saved: 3, likes: 31 }),
   });
   const res = await collectStats({ store, fetch: fn, now: () => NOW });
@@ -62,7 +62,7 @@ Deno.test("collects account numbers and every media item; refused metrics are le
   assertEquals(accountDays[0].metrics.reach, 7);
   assertEquals("replies" in accountDays[0].metrics, false);
   assertEquals(media[0].kind, "REELS");
-  assertEquals(media[0].metrics, { likes: 5, comments: 2, reach: 200, views: 310, saved: 9, ig_reels_avg_watch_time: 6400 });
+  assertEquals(media[0].metrics, { likes: 5, comments: 2, reach: 200, views: 310, saved: 9, ig_reels_avg_watch_time: 6400, reels_skip_rate: 53.7, ig_reels_video_view_total_time: 1984000 });
   assertEquals(media[1].kind, "CAROUSEL");
   assertEquals(media[1].metrics.likes, 31); // insights win over the basic counter
 });

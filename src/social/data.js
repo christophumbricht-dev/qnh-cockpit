@@ -247,14 +247,25 @@ export async function addLocation(page_id, name) {
 }
 
 // Instagram statistics (daily snapshots written by social-publish, op "stats")
+// every row of a query, 1'000 at a time: PostgREST returns at most 1'000 rows, and 90 days of statistics are
+// more than 3'000 (6.12.2026: the table showed the state of 11.11. and missed the newest reels). The query needs a
+// unique order so that no row falls between two pages.
+async function allRows(query, what) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const page = must(await query().range(from, from + 999), what);
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
+}
 export async function loadStats(days) {
   if (DEMO) return demo.stats(days);
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
-  const [acc, media] = await Promise.all([
-    sb().from("social_account_stats").select("account_id, day, metrics").gte("day", since).order("day"),
-    sb().from("social_media_stats").select("media_id, account_id, day, kind, permalink, caption, posted_at, metrics").gte("day", since).order("day"),
+  const [accountDays, mediaDays] = await Promise.all([
+    allRows(() => sb().from("social_account_stats").select("account_id, day, metrics").gte("day", since).order("day").order("account_id"), "stats"),
+    allRows(() => sb().from("social_media_stats").select("media_id, account_id, day, kind, permalink, caption, posted_at, metrics").gte("day", since).order("day").order("media_id"), "stats"),
   ]);
-  return { accountDays: must(acc, "stats"), mediaDays: must(media, "stats") };
+  return { accountDays, mediaDays };
 }
 export async function refreshStats() {
   if (DEMO) return [];

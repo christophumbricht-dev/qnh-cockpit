@@ -3,6 +3,7 @@
 
 export const LIMITS = {
   caption: 2200,
+  captionWarn: 2100,
   firstComment: 2200,
   reply: 2200, // answer below our own first comment (sent hours later)
   quizKeywords: 20, // words that make a quiz answer correct
@@ -36,6 +37,8 @@ export function aspectLabel(width, height) {
   return `${r.toFixed(2)}:1`;
 }
 
+// Instagram counts code points: an emoji is one character, not two as in String.length
+export const charCount = (text) => [...String(text ?? "")].length;
 export function countHashtags(text) {
   return (String(text ?? "").match(/#[\p{L}\p{N}_]+/gu) ?? []).length;
 }
@@ -173,12 +176,14 @@ export function validatePost(post, { forApproval = false, scheduledAt = null, no
     if (ytTags > YOUTUBE.hashtagsMax) errors.push(`${ytTags} Hashtags – bei mehr als ${YOUTUBE.hashtagsMax} ignoriert YouTube alle.`);
     else if (ytTags > YOUTUBE.hashtagsWarn) warnings.push(`${ytTags} Hashtags – mehr als ${YOUTUBE.hashtagsWarn} wirken schnell wie Spam.`);
   } else {
-    if (caption.length > LIMITS.caption) errors.push(`Text ist ${caption.length} Zeichen lang, höchstens ${LIMITS.caption}.`);
+    if (charCount(caption) > LIMITS.caption) errors.push(`Text ist ${charCount(caption)} Zeichen lang, Instagram nimmt höchstens ${LIMITS.caption}.`);
+    // close to the limit: a source link added later pushes it over (Chief of Staff 6.12.2026)
+    else if (charCount(caption) > LIMITS.captionWarn) warnings.push(`Text ist ${charCount(caption)} Zeichen lang, knapp unter dem Maximum von ${LIMITS.caption}.`);
     if (tags > LIMITS.hashtagsMax) errors.push(`${tags} Hashtags – Instagram erlaubt höchstens ${LIMITS.hashtagsMax}.`);
     else if (tags > LIMITS.hashtagsWarn) warnings.push(`${tags} Hashtags – mehr als ${LIMITS.hashtagsWarn} wirken schnell wie Spam.`);
   }
   const comment = post.first_comment ?? "";
-  if (comment.length > LIMITS.firstComment) errors.push(`Erster Kommentar höchstens ${LIMITS.firstComment} Zeichen.`);
+  if (charCount(comment) > LIMITS.firstComment) errors.push(`Erster Kommentar ist ${charCount(comment)} Zeichen lang, höchstens ${LIMITS.firstComment}.`);
   if (countHashtags(comment) > LIMITS.hashtagsMax) errors.push(`Erster Kommentar: höchstens ${LIMITS.hashtagsMax} Hashtags.`);
   if (kind === "story" && (caption.trim() || comment.trim())) warnings.push("Stories zeigen keinen Text und keinen Kommentar – beides wird ignoriert.");
   const reply = String(post.first_comment_reply ?? "");

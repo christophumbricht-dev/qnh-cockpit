@@ -3,7 +3,7 @@
 import { esc, num } from "../format.js";
 import * as data from "./data.js";
 import { NO_TOPIC, guessTopic, topicOf } from "./topics.js";
-import { KINDS, LIMITS, REPLY_HOURS, YOUTUBE, aspectLabel, countHashtags, formatZurich, formatZurichDate, hoursLabel, isPlaceholder, isStudioVideo, parseTagList, quizList, replyHours, utcToZurichLocal, utf8Bytes, validatePost, youtubeIsLong, zurichToUtc } from "./validate.js";
+import { KINDS, LIMITS, REPLY_HOURS, YOUTUBE, aspectLabel, charCount, countHashtags, formatZurich, formatZurichDate, hoursLabel, isPlaceholder, isStudioVideo, parseTagList, quizList, replyHours, utcToZurichLocal, utf8Bytes, validatePost, youtubeIsLong, zurichToUtc } from "./validate.js";
 import { IMPORT, isQuizStory, readPackage } from "./package.js";
 import { chartSvg } from "../charts.js";
 import { GOALS, GOAL_LABEL, costPer, costPerMonth, dailyGain, daySeries, forecast, metric, stageProgress } from "./growth.js";
@@ -269,10 +269,17 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   }
 
   // ---------- statistics ----------
-  const STAT_COLS = [["views", "Views"], ["reach", "Reichweite"], ["likes", "Likes"], ["comments", "Kommentare"], ["saved", "Gespeichert"], ["shares", "Geteilt"], ["follows", "Neue Follower"]];
+  const STAT_COLS = [["views", "Views"], ["reach", "Reichweite"], ["likes", "Likes"], ["comments", "Kommentare"], ["saved", "Gespeichert"], ["shares", "Geteilt"], ["follows", "Neue Follower"], ["hold_3s", "Nach 3 s"], ["watch_minutes", "Wiedergabe (Min.)"]];
   // YouTube: Wiedergabe und Klickrate aus YouTube Analytics (Prozentwerte mit «%»)
   const YT_STAT_COLS = [["views", "Views"], ["likes", "Likes"], ["comments", "Kommentare"], ["watch_minutes", "Wiedergabe (Min.)"], ["avg_view_pct", "Ø angesehen"], ["ctr", "Klickrate"]];
-  const PCT_COLS = new Set(["avg_view_pct", "ctr"]);
+  const PCT_COLS = new Set(["avg_view_pct", "ctr", "hold_3s"]);
+  // Instagram reels: share still watching after 3 s (100 − skip rate) and total watch time in minutes
+  const withReelValues = (m) => {
+    const x = m.metrics ?? {}, extra = {};
+    if (typeof x.reels_skip_rate === "number") extra.hold_3s = 100 - x.reels_skip_rate;
+    if (typeof x.ig_reels_video_view_total_time === "number") extra.watch_minutes = x.ig_reels_video_view_total_time / 60000;
+    return Object.keys(extra).length ? { ...m, metrics: { ...x, ...extra } } : m;
+  };
   const statCell = (k, v) => (v == null ? "–" : PCT_COLS.has(k) ? `${Math.round(v)} %` : num(Math.round(v)));
   const KIND_LABEL = { FEED: "Bild", CAROUSEL: "Karussell", REELS: "Reel", STORY: "Story", SHORT: "Short", VIDEO: "Video" };
   async function loadStats(force = false) {
@@ -304,7 +311,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       const last = series.at(-1)?.metrics ?? {}, first = series[0]?.metrics ?? {};
       const sum = (k) => series.reduce((s, d) => s + (Number(d.metrics[k]) || 0), 0);
       const latest = new Map();
-      for (const m of mediaDays.filter((x) => x.account_id === acc.id)) latest.set(m.media_id, m);
+      for (const m of mediaDays.filter((x) => x.account_id === acc.id)) latest.set(m.media_id, withReelValues(m));
       const since = new Date(Date.now() - st.statsDays * 864e5).toISOString();
       const media = [...latest.values()].filter((m) => !m.posted_at || m.posted_at >= since)
         .sort((a, b) => (Number(b.metrics[st.statsSort]) || 0) - (Number(a.metrics[st.statsSort]) || 0));
@@ -705,8 +712,8 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       const cls = bytes > YOUTUBE.descriptionBytes || tags > YOUTUBE.hashtagsMax ? "error" : tags > YOUTUBE.hashtagsWarn ? "warn" : "muted";
       return `<span class="${cls}">${bytes} / ${YOUTUBE.descriptionBytes} Bytes · ${tags} Hashtag${tags === 1 ? "" : "s"}</span>`;
     }
-    const cls = ed.caption.length > LIMITS.caption || tags > LIMITS.hashtagsMax ? "error" : tags > LIMITS.hashtagsWarn ? "warn" : "muted";
-    return `<span class="${cls}">${ed.caption.length} / ${LIMITS.caption} Zeichen · ${tags} Hashtag${tags === 1 ? "" : "s"}</span>`;
+    const cls = charCount(ed.caption) > LIMITS.caption || tags > LIMITS.hashtagsMax ? "error" : tags > LIMITS.hashtagsWarn ? "warn" : "muted";
+    return `<span class="${cls}">${charCount(ed.caption)} / ${LIMITS.caption} Zeichen · ${tags} Hashtag${tags === 1 ? "" : "s"}</span>`;
   }
 
   function titleCounter(ed) {

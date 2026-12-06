@@ -183,7 +183,21 @@ export async function checkFiles(deps: Deps, post: Post) {
   if (missing.length) throw new FinalError(`Datei fehlt im Speicher (${missing.map((p) => p.split("/").pop()).join(", ")}) – bitte im Cockpit neu hochladen und «Erneut versuchen».`);
 }
 
+// Instagram takes at most 2'200 characters (code points, like Instagram counts) and 30 hashtags, in the caption
+// and in the first comment. A longer text fails with 2207010 at every try: stop at once with a clear message
+// (6.12.2026: «This pilot is legally inside a cloud» failed twice with 2'259 characters)
+export const IG_TEXT_MAX = 2200, IG_HASHTAGS_MAX = 30;
+export function checkText(post: Pick<Post, "caption" | "first_comment">) {
+  for (const [what, text] of [["Text", post.caption], ["Erster Kommentar", post.first_comment]] as const) {
+    const len = [...String(text ?? "")].length;
+    const tags = (String(text ?? "").match(/#[\p{L}\p{N}_]+/gu) ?? []).length;
+    if (len > IG_TEXT_MAX) throw new FinalError(`${what} ist ${len} Zeichen lang, Instagram nimmt höchstens 2'200. Im Cockpit kürzen und neu freigeben.`);
+    if (tags > IG_HASHTAGS_MAX) throw new FinalError(`${what} hat ${tags} Hashtags, Instagram nimmt höchstens 30. Im Cockpit kürzen und neu freigeben.`);
+  }
+}
+
 async function createContainer(deps: Deps, g: ReturnType<typeof graph>, account: Account, post: Post): Promise<string> {
+  checkText(post);
   const url = async (m: MediaItem) => (isVideoItem(m) ? await videoUrl(deps, m, post) : deps.store.publicUrl(m.path));
   const isVideo = isVideoItem;
   const ig = account.remote_id;
@@ -315,7 +329,8 @@ async function fail(deps: Deps, post: Post, err: unknown): Promise<Result> {
 
 function isFinalGraphError(err: unknown) {
   if (err instanceof GoogleError) return err.reason === "invalid_grant" || [400, 401, 403].includes(err.status); // bad title, revoked access, …
-  return err instanceof GraphError && (err.code === 190 || err.code === 10 || err.code === 200 || (err.code === 100 && err.status === 400));
+  // 2207010: caption too long, the same at every try
+  return err instanceof GraphError && (err.code === 190 || err.code === 10 || err.code === 200 || (err.code === 100 && err.status === 400) || err.subcode === 2207010);
 }
 
 export function germanError(err: unknown): string {
@@ -326,6 +341,7 @@ export function germanError(err: unknown): string {
     if (err.code === 4 || err.code === 17 || err.code === 32 || err.code === 613) return "Zu viele Anfragen an Instagram. Neuer Versuch später.";
     const code = ` (Code ${err.code ?? "?"}${err.subcode ? `/${err.subcode}` : ""})`;
     if (err.code === 9004 || err.subcode === 2207052) return `Instagram konnte die Datei nicht von Supabase laden – meist fehlt die Datei oder sie ist kein JPEG/MP4. Bild im Cockpit prüfen bzw. neu hochladen, dann «Erneut versuchen».${code}`;
+    if (err.subcode === 2207010) return `Text zu lang für Instagram (höchstens 2'200 Zeichen und 30 Hashtags). Im Cockpit kürzen und neu freigeben.${code}`;
     if (err.subcode === 2207026 || err.subcode === 2207004) return `Instagram lehnt das Format ab (Bild: JPEG 4:5 bis 1.91:1, max. 8 MB; Video: MP4 H.264). Datei anpassen, dann «Erneut versuchen».${code}`;
     return `Instagram meldet: ${err.message}${code}`;
   }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aspectLabel, countHashtags, validateItem, validatePost, youtubeIsLong, zurichToUtc, utcToZurichLocal } from "../src/social/validate.js";
+import { aspectLabel, charCount, countHashtags, validateItem, validatePost, youtubeIsLong, zurichToUtc, utcToZurichLocal } from "../src/social/validate.js";
 
 const jpg = (w, h, size = 500_000) => ({ type: "image/jpeg", size, width: w, height: h });
 const mp4 = (w, h, duration, size = 10_000_000) => ({ type: "video/mp4", size, width: w, height: h, duration });
@@ -147,4 +147,13 @@ test("a long studio video in R2: no 50 MB limit, a note above 15 minutes, not pa
   assert.match(validateYoutubeItem({ ...item, source: undefined }).errors[0], /50 MB/);
   assert.equal(isStudioVideo({ media: [item] }), true);
   assert.equal(isStudioVideo({ media: [{ path: "a/1.mp4", type: "video/mp4" }] }), false);
+});
+
+test("Instagram text: counted like Instagram (code points), warning from 2'100, error over 2'200", () => {
+  const ig = (caption, first_comment = "") => validatePost({ kind: "image", items: [], caption, first_comment }, {});
+  assert.equal(charCount("✈️ok"), 4);
+  assert.ok(ig("a".repeat(2150)).warnings.some((w) => w.includes("knapp")));
+  assert.ok(ig("a".repeat(2201)).errors.some((e) => e.includes("2201 Zeichen")));
+  assert.ok(ig("ok", "b".repeat(2259)).errors.some((e) => e.includes("Erster Kommentar ist 2259")));
+  assert.equal(ig("😀".repeat(2200)).errors.some((e) => e.includes("Zeichen")), false);   // 4'400 UTF-16 units, 2'200 characters
 });

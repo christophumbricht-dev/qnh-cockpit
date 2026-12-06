@@ -147,6 +147,12 @@ async function upload(sb, a) {
   const read = (n, empty) => (existsSync(join(dir, n)) ? JSON.parse(readFileSync(join(dir, n), "utf8")) : empty);
   const scenes = checkScenes(read("scenes.json", []), duration);
   const meta = checkMeta(read("meta.json", {}));
+  // Instagram takes at most 2'200 characters (code points) and 30 hashtags (6.12.2026)
+  for (const [what, text] of [["Caption", meta.caption], ["Erster Kommentar", meta.first_comment]]) {
+    const len = [...String(text ?? "")].length;
+    if (len > 2200) console.warn(`✗ ${what}: ${len} Zeichen, Instagram nimmt höchstens 2'200. Vor der Freigabe kürzen.`);
+    else if (len > 2100) console.warn(`! ${what}: ${len} Zeichen, knapp unter 2'200.`);
+  }
   if (meta.captions && !existsSync(join(dir, meta.captions))) throw new CliError(`Untertitel fehlen: ${meta.captions}`);
   const hash = await hashFile(video);
 

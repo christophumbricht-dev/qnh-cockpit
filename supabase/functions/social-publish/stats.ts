@@ -22,7 +22,7 @@ export type StatsDeps = { store: StatsStore; fetch: FetchFn; now: () => Date; go
 // per media type (Instagram API with Instagram Login, v25). impressions/plays are gone – "views" replaces them.
 export const MEDIA_METRICS: Record<string, string[]> = {
   FEED: ["reach", "views", "likes", "comments", "saved", "shares", "total_interactions", "profile_visits", "follows"],
-  REELS: ["reach", "views", "likes", "comments", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time"],
+  REELS: ["reach", "views", "likes", "comments", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time", "reels_skip_rate", "ig_reels_video_view_total_time"],
   STORY: ["reach", "views", "replies", "shares", "total_interactions", "profile_visits", "follows", "navigation"],
 };
 // account, last 24 h (follower numbers come from the profile fields)
