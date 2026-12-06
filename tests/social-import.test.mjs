@@ -59,3 +59,16 @@ test("placeholder: replaced by a new post of the same account on the same Swiss 
   assert.deepEqual(replacedPlaceholders([ph, other, nextDay, real], real).map((p) => p.id), ["ph"]);
   assert.deepEqual(replacedPlaceholders([{ ...ph, status: "cancelled" }], real), []);
 });
+
+test("placeholder: with two slots a day only the one of the imported post goes (6.12.2026)", async () => {
+  const { replacedPlaceholders } = await import("../scripts/social-lib.mjs");
+  const at13 = { id: "p13", account_id: "ig", status: "draft", caption: "PLATZHALTER · Silvester", media: [], scheduled_at: "2026-12-31T12:00:00Z" };
+  const at18 = { ...at13, id: "p18", caption: "PLATZHALTER · Warteschleife", scheduled_at: "2026-12-31T17:00:00Z" };
+  const reel = (iso) => ({ id: "new", account_id: "ig", status: "draft", caption: "Real", media: [{ path: "x.mp4" }], scheduled_at: iso });
+  assert.deepEqual(replacedPlaceholders([at13, at18], reel("2026-12-31T12:00:00Z")).map((p) => p.id), ["p13"]);
+  assert.deepEqual(replacedPlaceholders([at13, at18], reel("2026-12-31T17:00:00Z")).map((p) => p.id), ["p18"]);
+  assert.deepEqual(replacedPlaceholders([at13, at18], reel("2026-12-31T12:30:00Z")).map((p) => p.id), ["p13"]); // moved a little: nearest
+  // re-import of the 13:00 reel after its placeholder is gone: the 18:00 one stays
+  assert.deepEqual(replacedPlaceholders([{ ...at13, status: "cancelled" }, at18], reel("2026-12-31T12:00:00Z")), []);
+  assert.deepEqual(replacedPlaceholders([at13], { ...reel("2026-12-31T12:00:00Z"), scheduled_at: null }), []);
+});

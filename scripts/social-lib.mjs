@@ -60,6 +60,15 @@ export function plan(pkgs, markers, posts, now = new Date()) {
 import { PLACEHOLDER, isPlaceholder } from "../src/social/validate.js";
 export { PLACEHOLDER, isPlaceholder };
 const swissDay = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(iso));
-// placeholders that a newly imported post replaces (same account, same Swiss day, still a draft)
-export const replacedPlaceholders = (posts, saved) => posts.filter((p) => isPlaceholder(p) && p.status === "draft" && p.id !== saved.id
-  && p.account_id === saved.account_id && p.scheduled_at && saved.scheduled_at && swissDay(p.scheduled_at) === swissDay(saved.scheduled_at));
+// the placeholder a newly imported post replaces: same account, same Swiss day, still a draft, and only the slot of
+// the post itself (6.12.2026: with two reels a day, 13:00 and 18:00, an import cancelled both placeholders). The
+// placeholder at the same time wins; otherwise the nearest one within 3 h, never one of another slot of the day.
+export const PLACEHOLDER_SLOT_MS = 3 * 3600e3;
+export const replacedPlaceholders = (posts, saved) => {
+  if (!saved.scheduled_at) return [];
+  const at = new Date(saved.scheduled_at).getTime();
+  const near = posts.filter((p) => isPlaceholder(p) && p.status === "draft" && p.id !== saved.id && p.account_id === saved.account_id
+    && p.scheduled_at && swissDay(p.scheduled_at) === swissDay(saved.scheduled_at) && Math.abs(new Date(p.scheduled_at).getTime() - at) <= PLACEHOLDER_SLOT_MS)
+    .sort((a, b) => Math.abs(new Date(a.scheduled_at).getTime() - at) - Math.abs(new Date(b.scheduled_at).getTime() - at));
+  return near.slice(0, 1);
+};
