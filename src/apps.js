@@ -45,6 +45,16 @@ export const APPS = [
     offline: true,
     note: "Offline-App ohne Server: In Version 1 gibt es hier keine Daten.",
   },
+  {
+    id: "lebensfaden",
+    name: "Lebensfaden",
+    tagline: "Lebensgeschichten als Buch",
+    color: "#C2362B",
+    logo: "/logos/lebensfaden.svg",
+    offline: true,
+    offlineTitle: "In Entwicklung",
+    note: "Ziel: Muttertag 2027. Zahlen folgen, sobald die Admin-Funktionen in QNH Core stehen. Aufgaben im Tab Roadmap.",
+  },
 ];
 
 // QNH's own Supabase project ("QNH Core"): cockpit login gate, social media posts.

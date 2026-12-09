@@ -22,7 +22,7 @@ import { zurichToday } from "../src/finance/calc.js";
 import { CliError, REPEAT, STATUS, itemFields, setPatch } from "./roadmap-lib.mjs";
 
 const OUT = join(ROOT, "roadmap-local");
-const SCOPES = { qnh: "QNH", downwind: "Downwind", secondseat: "SecondSeat" };
+const SCOPES = { qnh: "QNH", downwind: "Downwind", secondseat: "SecondSeat", lebensfaden: "Lebensfaden" };
 const chDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("de-CH");
 
 async function login(email) {
