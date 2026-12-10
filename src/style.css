@@ -282,6 +282,18 @@ blockquote { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--li
 .chart-card table { font-size: 13px; border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .chart-card td { padding: 2px 16px 2px 0; }
 .chart-card td:last-child { text-align: right; }
+/* reel curves after posting (Statistik, 10.12.2026): fixed colour order, legend and table carry identity too */
+.curves-card { margin: 12px 0; --c1: #0b7285; --c2: #d9480f; --c3: #6741d9; --c4: #2b8a3e; --c5: #c2255c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .curves-card { --c1: #3bc9db; --c2: #ff922b; --c3: #b197fc; --c4: #69db7c; --c5: #f783ac; } }
+:root[data-theme="dark"] .curves-card { --c1: #3bc9db; --c2: #ff922b; --c3: #b197fc; --c4: #69db7c; --c5: #f783ac; }
+.curves .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.curves .pt { stroke: var(--surface); stroke-width: 2; }
+.curves-card .s1 { --c: var(--c1); } .curves-card .s2 { --c: var(--c2); } .curves-card .s3 { --c: var(--c3); } .curves-card .s4 { --c: var(--c4); } .curves-card .s5 { --c: var(--c5); }
+.curves .series .ln { stroke: var(--c); } .curves .series .pt { fill: var(--c); }
+.curves-legend { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); }
+.curves-card .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 6px; }
+.curves-legend .key { margin-right: 6px; }
+.curves-table { min-width: 520px; }
 .tip { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 60; background: var(--ink); color: var(--surface); font-size: 13px; padding: 5px 9px; border-radius: 6px; white-space: nowrap; }
 
 /* ---- search palette ---- */

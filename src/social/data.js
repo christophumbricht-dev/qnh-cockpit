@@ -261,11 +261,13 @@ async function allRows(query, what) {
 export async function loadStats(days) {
   if (DEMO) return demo.stats(days);
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
-  const [accountDays, mediaDays] = await Promise.all([
+  const [accountDays, mediaDays, snapshots] = await Promise.all([
     allRows(() => sb().from("social_account_stats").select("account_id, day, metrics").gte("day", since).order("day").order("account_id"), "stats"),
     allRows(() => sb().from("social_media_stats").select("media_id, account_id, day, kind, permalink, caption, posted_at, metrics").gte("day", since).order("day").order("media_id"), "stats"),
+    // numbers per reel after 0, 1, 2, 3, 6, 12, 24, 48 h (10.12.2026); empty until the table exists
+    allRows(() => sb().from("social_media_snapshots").select("media_id, account_id, slot_h, kind, posted_at, permalink, caption, metrics").gte("posted_at", since).order("media_id").order("slot_h"), "snapshots").catch(() => []),
   ]);
-  return { accountDays, mediaDays };
+  return { accountDays, mediaDays, snapshots };
 }
 export async function refreshStats() {
   if (DEMO) return [];

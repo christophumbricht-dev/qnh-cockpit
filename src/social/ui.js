@@ -6,6 +6,7 @@ import { NO_TOPIC, guessTopic, topicOf } from "./topics.js";
 import { KINDS, LIMITS, REPLY_HOURS, YOUTUBE, aspectLabel, charCount, countHashtags, formatZurich, formatZurichDate, hoursLabel, isPlaceholder, isStudioVideo, parseTagList, quizList, replyHours, utcToZurichLocal, utf8Bytes, validatePost, youtubeIsLong, zurichToUtc } from "./validate.js";
 import { IMPORT, isQuizStory, readPackage } from "./package.js";
 import { chartSvg } from "../charts.js";
+import { curvesCard, reelCurves } from "./snapshots.js";
 import { GOALS, GOAL_LABEL, costPer, costPerMonth, dailyGain, daySeries, forecast, metric, stageProgress } from "./growth.js";
 import { money } from "../finance/calc.js";
 import { findPublishedTwin } from "./dupes.js";
@@ -299,7 +300,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       return `<p class="${missing ? "note" : "error"}">${missing ? "Die Statistik ist noch nicht eingerichtet (Migration 20261019120000_social_stats.sql)." : esc(errorText(st.stats.error))}</p>`;
     }
     if (!st.stats.value) return `<p class="muted loading">Lädt Statistik …</p>`;
-    const { accountDays, mediaDays } = st.stats.value;
+    const { accountDays, mediaDays, snapshots = [] } = st.stats.value;
     // Instagram first, then YouTube (same app next to each other)
     const accs = accounts().filter((a) => ["instagram", "youtube"].includes(a.platform) && (st.filter === "all" || a.app_id === st.filter))
       .sort((a, b) => String(a.app_id).localeCompare(String(b.app_id)) || (a.platform === "instagram" ? -1 : 1));
@@ -332,6 +333,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
           ${tile("Interaktionen", num(sum("total_interactions")), `${num(sum("profile_links_taps"))} Link-Taps`)}`}
         </div>
         ${chartsHtml(acc, series)}
+        ${acc.platform === "instagram" ? curvesCard(reelCurves(snapshots.filter((x) => x.account_id === acc.id)), { formatDate: (iso) => (iso ? formatZurich(iso) : "") }) : ""}
         ${moneyHtml(acc, series, delta)}
         ${goalHtml(acc, last, series, media, delta)}
         ${media.length ? `<div class="stats-table-wrap"><table class="stats-table"><thead><tr><th>Beitrag</th>${(acc.platform === "youtube" ? YT_STAT_COLS : STAT_COLS).map(([k, l]) => `<th><button class="link${st.statsSort === k ? " on" : ""}" data-action="soc-stats-sort" data-value="${k}">${l}${st.statsSort === k ? " ▾" : ""}</button></th>`).join("")}</tr></thead>

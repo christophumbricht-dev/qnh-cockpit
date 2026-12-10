@@ -41,7 +41,10 @@ export async function stats(days) {
     m("1790002", 8, "REELS", "Take off. Record. Share.", { views: 3210, reach: 2400, likes: 118, comments: 14, saved: 22, shares: 40, ig_reels_avg_watch_time: 6200 }),
     m("1790003", 12, "FEED", "Fly. 🛩️", { views: 610, reach: 430, likes: 41, comments: 3, saved: 4, shares: 2 }),
     m("yt-nebel-1", 1, "SHORT", "Why is there a sea of fog over Switzerland? | Nebelmeer explained, part 1", { views: 607, likes: 4, comments: 1 }, "acc-ly"),
-  ] };
+  ], snapshots: [["1790002", 3, "Take off. Record. Share.", 1], ["1790004", 2, "Crosswind landing in 20 seconds", 1.6], ["1790005", 1, "What the altimeter really shows", 0.6]]
+    .flatMap(([id, d, caption, f]) => [0, 1, 2, 3, 6, 12, 24, 48].filter((h) => h <= d * 24).map((h) => ({ media_id: id, account_id: "acc-dw", slot_h: h, kind: "REELS",
+      posted_at: new Date(Date.now() - d * 864e5).toISOString(), permalink: "https://www.instagram.com/", caption,
+      metrics: { views: Math.round(f * 2600 * (1 - Math.exp(-h / 9))), reach: Math.round(f * 1900 * (1 - Math.exp(-h / 9))), reels_skip_rate: 48 - f * 6 } }))) };
 }
 export async function addLocation(row) { const l = { id: `loc${locations.length + 1}`, ...row }; locations.push(l); return clone(l); }
 export const url = (path) => files.get(path) ?? IMG;

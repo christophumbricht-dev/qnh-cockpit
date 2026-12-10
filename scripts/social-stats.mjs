@@ -41,11 +41,24 @@ export async function stats(sb, a) {
   const chosen = accounts.filter((x) => !a.app || x.app_id === a.app);
   if (!chosen.length) fail(`Kein Konto für «${a.app}». Vorhanden: ${accounts.map((x) => x.app_id).join(", ")}`);
   const ids = chosen.map((x) => x.id);
-  const [{ data: accDays, error: e2 }, { data: mediaDays, error: e3 }, { data: posts }] = await Promise.all([
-    sb.from("social_account_stats").select("account_id, day, metrics").in("account_id", ids).gte("day", since).order("day"),
-    sb.from("social_media_stats").select("media_id, account_id, day, kind, permalink, caption, posted_at, metrics").in("account_id", ids).order("day"),
+  // PostgREST returns at most 1'000 rows: page through (10.12.2026, @leesidelab showed media: [] because only the
+  // oldest 1'000 rows came back)
+  const all = async (query) => {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await query().range(from, from + 999);
+      if (error) return { data: null, error };
+      rows.push(...data);
+      if (data.length < 1000) return { data: rows, error: null };
+    }
+  };
+  const [{ data: accDays, error: e2 }, { data: mediaDays, error: e3 }, { data: posts }, { data: snaps }] = await Promise.all([
+    all(() => sb.from("social_account_stats").select("account_id, day, metrics").in("account_id", ids).gte("day", since).order("day").order("account_id")),
+    all(() => sb.from("social_media_stats").select("media_id, account_id, day, kind, permalink, caption, posted_at, metrics").in("account_id", ids).gte("day", since).order("day").order("media_id")),
     sb.from("social_posts").select("id, remote_media_id, source, scheduled_at").not("remote_media_id", "is", null),
+    all(() => sb.from("social_media_snapshots").select("media_id, slot_h, age_min, metrics").in("account_id", ids).gte("posted_at", since).order("media_id").order("slot_h")),
   ]);
+  const curve = (id) => (snaps ?? []).filter((x) => x.media_id === id).map((x) => ({ h: x.slot_h, age_min: x.age_min, ...x.metrics }));
   if (e2 || e3) fail(/does not exist|could not find/i.test((e2 ?? e3).message) ? "Statistik-Tabellen fehlen – Migration 20261019120000_social_stats.sql einspielen." : (e2 ?? e3).message);
 
   const out = chosen.map((acc) => {
@@ -65,7 +78,7 @@ export async function stats(sb, a) {
       followers: last.followers_count ?? null, followers_change: last.followers_count != null && first.followers_count != null ? last.followers_count - first.followers_count : null,
       totals: { reach: sum("reach"), views: sum("views"), interactions: sum("total_interactions"), profile_links_taps: sum("profile_links_taps"), accounts_engaged_last_day: last.accounts_engaged ?? null },
       follower_series: series.map((d) => [d.day, d.metrics.followers_count ?? null]),
-      media: media.map((m) => ({ media_id: m.media_id, posted_at: m.posted_at, kind: m.kind, permalink: m.permalink, caption: m.caption.split("\n")[0].slice(0, 80), via_cockpit: m.cockpit, as_of: m.day, metrics: m.metrics })),
+      media: media.map((m) => ({ media_id: m.media_id, posted_at: m.posted_at, kind: m.kind, permalink: m.permalink, caption: m.caption.split("\n")[0].slice(0, 80), via_cockpit: m.cockpit, as_of: m.day, metrics: m.metrics, snapshots: curve(m.media_id) })),
     };
   });
 

@@ -6,6 +6,7 @@ import type { CommentsStore, QuizStore, ReplyStore, StoredComment } from "./comm
 import type { FollowUpStore, PreStore } from "./youtube.ts";
 import type { Item, OutreachSettings, OutreachStore, Watch } from "./outreach.ts";
 import type { Competitor, CompetitorStore } from "./competitors.ts";
+import type { SnapshotRow, SnapshotStore } from "./snapshots.ts";
 
 const BUCKET = "social-media";
 const ACCOUNT_COLS = "id, app_id, platform, remote_id, handle, active, token_expires_at";
@@ -18,7 +19,7 @@ function must<T>(r: { data: T; error: { message: string } | null }, what: string
 
 const ITEM_COLS = "id, watch_id, source, media_id, username, permalink, caption, media_type, image_url, posted_at, like_count, comments_count, status, found_at";
 
-export function supabaseStore(db: SupabaseClient): Store & StatsStore & CommentsStore & FollowUpStore & PreStore & OutreachStore & ReplyStore & QuizStore & CompetitorStore {
+export function supabaseStore(db: SupabaseClient): Store & StatsStore & CommentsStore & FollowUpStore & PreStore & OutreachStore & ReplyStore & QuizStore & CompetitorStore & SnapshotStore {
   return {
     // ---------- «Konkurrenz» (competitors.ts) ----------
     async competitors() {
@@ -67,6 +68,15 @@ export function supabaseStore(db: SupabaseClient): Store & StatsStore & Comments
     },
     async saveMediaDays(rows: MediaRow[]) {
       if (rows.length) must(await db.from("social_media_stats").upsert(rows, { onConflict: "media_id,day" }), "media stats");
+    },
+    async snapshotSlots(mediaIds: string[]) {
+      const rows = must(await db.from("social_media_snapshots").select("media_id, slot_h").in("media_id", mediaIds), "snapshots") as Array<{ media_id: string; slot_h: number }>;
+      const out = new Map<string, Set<number>>();
+      for (const r of rows) out.set(r.media_id, (out.get(r.media_id) ?? new Set()).add(r.slot_h));
+      return out;
+    },
+    async saveSnapshots(rows: SnapshotRow[]) {
+      if (rows.length) must(await db.from("social_media_snapshots").upsert(rows, { onConflict: "media_id,slot_h" }), "snapshots");
     },
     async youtubeWithoutComment(since: Date) {
       const rows = must(await db.from("social_posts").select("*, social_accounts!inner(platform)").eq("social_accounts.platform", "youtube")

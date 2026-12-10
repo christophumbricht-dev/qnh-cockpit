@@ -42,7 +42,7 @@ export function parseInsights(body: { data?: Array<{ name: string; values?: Arra
   return out;
 }
 
-async function tolerant(ask: (metrics: string[]) => Promise<Record<string, number>>, metrics: string[]) {
+export async function tolerant(ask: (metrics: string[]) => Promise<Record<string, number>>, metrics: string[]) {
   try {
     return await ask(metrics);
   } catch (err) {
