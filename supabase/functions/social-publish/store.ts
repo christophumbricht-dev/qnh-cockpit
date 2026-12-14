@@ -7,6 +7,7 @@ import type { FollowUpStore, PreStore } from "./youtube.ts";
 import type { Item, OutreachSettings, OutreachStore, Watch } from "./outreach.ts";
 import type { Competitor, CompetitorStore } from "./competitors.ts";
 import type { SnapshotRow, SnapshotStore } from "./snapshots.ts";
+import type { HookPost, HookStore } from "./hooks.ts";
 
 const BUCKET = "social-media";
 const ACCOUNT_COLS = "id, app_id, platform, remote_id, handle, active, token_expires_at";
@@ -19,8 +20,34 @@ function must<T>(r: { data: T; error: { message: string } | null }, what: string
 
 const ITEM_COLS = "id, watch_id, source, media_id, username, permalink, caption, media_type, image_url, posted_at, like_count, comments_count, status, found_at";
 
-export function supabaseStore(db: SupabaseClient): Store & StatsStore & CommentsStore & FollowUpStore & PreStore & OutreachStore & ReplyStore & QuizStore & CompetitorStore & SnapshotStore {
+export function supabaseStore(db: SupabaseClient): Store & StatsStore & CommentsStore & FollowUpStore & PreStore & OutreachStore & ReplyStore & QuizStore & CompetitorStore & SnapshotStore & HookStore {
   return {
+    // ---------- hook tests B/C (hooks.ts, migration 20261214100000_social_hook_variants.sql) ----------
+    async hookPosts(since: Date) {
+      const r = await db.from("social_posts").select("*").eq("status", "published").not("hook_variants", "is", null)
+        .gte("published_at", since.toISOString()).order("published_at").limit(20);
+      if (r.error && /hook_variants/.test(r.error.message)) return []; // migration not applied yet
+      return must(r, "hook posts") as HookPost[];
+    },
+    async claimHooks(postId: string, until: Date) {
+      const now = new Date().toISOString();
+      const rows = must(await db.from("social_posts").update({ hook_lock_until: until.toISOString() }).eq("id", postId)
+        .or(`hook_lock_until.is.null,hook_lock_until.lt.${now}`).select("id"), "claim hooks") as Array<{ id: string }>;
+      return rows.length > 0;
+    },
+    // published hook reels of an account (media ids for the statistics)
+    async hookMedia(accountId: string, since: Date) {
+      const r = await db.from("social_posts").select("id, caption, hook_results, published_at").eq("account_id", accountId).eq("status", "published")
+        .not("hook_results", "is", null).gte("published_at", since.toISOString()).limit(200);
+      if (r.error && /hook_results/.test(r.error.message)) return [];
+      const out: Array<{ media_id: string; label: string; caption: string; permalink: string | null; posted_at: string | null }> = [];
+      for (const p of (must(r, "hook media") ?? []) as Array<{ caption: string; hook_results: Record<string, { media_id?: string; permalink?: string | null; published_at?: string | null }> }>) {
+        for (const [label, h] of Object.entries(p.hook_results ?? {})) {
+          if (h?.media_id && /^[0-9]{5,40}$/.test(h.media_id)) out.push({ media_id: h.media_id, label, caption: p.caption ?? "", permalink: h.permalink ?? null, posted_at: h.published_at ?? null });
+        }
+      }
+      return out;
+    },
     // ---------- «Konkurrenz» (competitors.ts) ----------
     async competitors() {
       return must(await db.from("competitor_channels").select("id, handle, channel_id, active").order("created_at"), "competitors") as Competitor[];

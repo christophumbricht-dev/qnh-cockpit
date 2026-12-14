@@ -20,7 +20,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, args, fail, signedIn } from "./qnh-session.mjs";
-import { EDITABLE, jpegSize, packageHash, plan, replacedPlaceholders } from "./social-lib.mjs";
+import { EDITABLE, hookVariant, jpegSize, oldFiles, packageHash, plan, replacedPlaceholders } from "./social-lib.mjs";
 import { placeholder } from "./social-placeholder.mjs";
 import { stats } from "./social-stats.mjs";
 import { mb, prepareVideo } from "./social-video.mjs";
@@ -63,7 +63,7 @@ async function readFolder(folder, accounts) {
   }
   const pkg = await parsePackage(entries, accounts);
   if (!IMPORT.todo) pkg.todo = ""; // no hand work after posting for now (IMPORT in src/social/package.js)
-  const used = ["post.json", ...pkg.files.map((f) => f.name), ...(pkg.cover ? [pkg.cover.name] : [])];
+  const used = ["post.json", ...pkg.files.map((f) => f.name), ...(pkg.cover ? [pkg.cover.name] : []), ...pkg.variants.map((v) => v.file.name)];
   const item = (f) => {
     const bytes = raw.get(f.name);
     const size = /\.jpe?g$/i.test(f.name) ? jpegSize(bytes) : null;
@@ -77,6 +77,8 @@ async function readFolder(folder, accounts) {
     hash: packageHash(used.map((n) => [n, n === "post.json" ? withoutTopic(raw.get(n)) : raw.get(n)])),
     items: pkg.files.map((f, i) => ({ ...item(f), alt: pkg.alt[i] ?? "", user_tags: pkg.tags[i] })),
     cover: pkg.cover ? item(pkg.cover) : null,
+    // hook tests B/C (docs/social-paket.md «variants»): uploaded like the reel's video
+    variants: pkg.variants.map((v) => ({ ...item(v.file), label: v.label, hook_seconds: v.hook_seconds })),
   };
 }
 
@@ -110,6 +112,14 @@ async function save(sb, p, id, isNew) {
       duration: video.seconds ?? null,
       ...(it.user_tags?.length ? { user_tags: it.user_tags } : {}), ...(still ? { still } : {}) });
   }
+  // hook tests B/C: the same treatment as the reel's video (shrunk above 6 Mbit/s, a still for the lists)
+  const hooks = [];
+  for (const v of p.hasHooks ? p.variants : []) {
+    const prepared = prepareVideo(v.bytes);
+    if (prepared.shrunk) p.shrunk = [...(p.shrunk ?? []), prepared.shrunk];
+    const still = await uploadStill(sb, id, prepared.still, `hook-${v.label.toLowerCase()}`);
+    hooks.push(hookVariant(v, await upload(sb, id, { ...v, bytes: prepared.bytes }, `hook-${v.label.toLowerCase()}`), prepared, still));
+  }
   const youtube = p.pkg.account.platform === "youtube";
   // YouTube cannot take a cover for Shorts through the API – not uploaded
   const cover_path = p.pkg.kind === "reel" && p.cover && !youtube ? await upload(sb, id, p.cover, "cover") : null;
@@ -122,6 +132,7 @@ async function save(sb, p, id, isNew) {
     ...(p.hasAi ? { ai_generated: p.pkg.ai === true } : {}),
     ...(p.hasKids ? { made_for_kids: p.pkg.made_for_kids === true } : {}),
     ...(p.hasTopic && p.pkg.topic ? { topic: p.pkg.topic } : {}),
+    ...(p.hasHooks ? { hook_variants: hooks.length ? hooks : null } : {}),
     ...(p.hasReply ? { first_comment_reply: p.pkg.kind === "story" ? "" : p.pkg.first_comment_reply, first_comment_reply_after_hours: p.pkg.first_comment_reply_after_hours,
       quiz_answer: p.pkg.quiz_answer, quiz_correct_replies: p.pkg.quiz_correct_replies } : {}),
   };
@@ -230,6 +241,8 @@ async function main() {
   // columns first_comment_reply… exist after migration 20261023100000_social_comment_reply.sql
   const hasReply = posts.length ? "first_comment_reply" in posts[0] : true;
   const replyMissing = !hasReply && pkgs.some((p) => p.pkg.first_comment_reply || p.pkg.quiz_answer.length);
+  // column hook_variants exists after migration 20261214100000_social_hook_variants.sql
+  const hasHooks = posts.length ? "hook_variants" in posts[0] : true;
   const places = placeRows ?? [];
   for (const r of rows) {
     r.hasTodo = hasTodo;
@@ -239,6 +252,12 @@ async function main() {
     r.hasKids = hasKids;
     r.hasTitle = hasTitle;
     r.hasReply = hasReply;
+    r.hasHooks = hasHooks;
+    // a package with hooks B/C waits for the migration (not imported without them: the hooks would be lost for good)
+    if (!hasHooks && r.variants.length && ["new", "update", "link"].includes(r.action)) {
+      r.action = "error";
+      r.note = "Hook B/C: erst importieren, wenn die Migration 20261214100000_social_hook_variants.sql eingespielt ist.";
+    }
     const loc = r.pkg.location;
     if (loc?.id) r.place = { id: loc.id, name: loc.name || places.find((p) => p.page_id === loc.id)?.name || loc.id };
     else if (loc?.name) {
@@ -290,7 +309,7 @@ async function main() {
         let saved = r.post;
         if (r.action === "new") saved = await save(sb, r, crypto.randomUUID(), true);
         if (r.action === "update") {
-          const old = [...(r.post.media?.flatMap((m) => [m.path, ...(m.still ? [m.still] : [])]) ?? []), ...(r.post.cover_path ? [r.post.cover_path] : [])];
+          const old = oldFiles(r.post);
           if (r.withdraw) {
             const { error } = await sb.from("social_posts").update({ status: "draft" }).eq("id", r.post.id);
             if (error) throw new Error(error.message);
@@ -390,6 +409,7 @@ async function main() {
     const st = r.status ?? r.post?.status;
     console.log(`\n${r.done ? "✓" : "·"} ${r.folder}  [${label[r.action]}${st ? ` · ${STATUS[st] ?? st}` : ""}]`);
     console.log(`    ${formatZurich(when) || "ohne Zeit"} · ${KINDS[r.pkg.kind]} · ${handle(r.account_id)} · ${r.items.length} Datei${r.items.length === 1 ? "" : "en"}`);
+    if (r.variants.length) console.log(`    🅱 Hook-Test: ${r.variants.map((v) => `${v.label} (${v.hook_seconds} s)`).join(", ")} → nach A als Trial Reels`);
     if (firstLine(r.caption)) console.log(`    «${firstLine(r.caption)}»`);
     if (r.pkg.quiz_answer.length) console.log(`    ? Quiz: richtig bei «${r.pkg.quiz_answer.join("», «")}» → automatisch «${r.pkg.quiz_correct_replies.join("» oder «")}»`);
     if (r.pkg.first_comment_reply && r.pkg.kind !== "story") console.log(`    ↳ Antwort auf den ersten Kommentar nach ${hoursLabel(r.pkg.first_comment_reply_after_hours)}: «${firstLine(r.pkg.first_comment_reply)}»`);

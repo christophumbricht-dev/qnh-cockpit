@@ -459,3 +459,168 @@ Deno.test("Instagram cannot process the R2 video: not final, the next try uses t
   assertEquals(await publishDue(deps(store, g2.fetchFn, { r2: R2 })), [{ id: "p1", status: "published" }]);
   assertMatch(g2.calls.find((c) => c.path === "IG1/media")!.params.video_url, /supabase\.co/);
 });
+
+// ---------- hook tests B/C: trial reels after A (hooks.ts, 14.12.2026) ----------
+import { HOOK_MAX_ATTEMPTS, HOOK_WINDOW_H, publishHooks, TRIAL_PARAMS, type HookPost, type HookStore } from "./hooks.ts";
+
+const HOOKS = [{ label: "B" as const, path: "acc1/p1/hook-b.mp4", type: "video/mp4", hook_seconds: 3.5 }, { label: "C" as const, path: "acc1/p1/hook-c.mp4", type: "video/mp4", hook_seconds: 2.8 }];
+function hookPost(over: Partial<HookPost> = {}): HookPost {
+  const base = post({ kind: "reel", caption: "Carb ice at +15 °C? #pilot", media: [{ path: "acc1/p1/a.mp4", type: "video/mp4" }], cover_path: "acc1/p1/cover.jpg",
+    status: "published", published_at: "2026-10-20T09:50:00Z", remote_media_id: "M_A" }) as unknown as HookPost;
+  return { ...base, hook_variants: HOOKS, hook_results: null, ...over };
+}
+function hookStore(posts: HookPost[]) {
+  const locks = new Map<string, number>();
+  const updates: Array<Record<string, unknown>> = [];
+  const store: HookStore = {
+    async account() { return ACCOUNT; },
+    async token() { return "TOKEN"; },
+    publicUrl: (path) => `https://qnh.supabase.co/storage/v1/object/public/social-media/${path}`,
+    async hookPosts(since) { return posts.filter((p) => p.status === "published" && p.hook_variants?.length && new Date(p.published_at!) >= since).map((p) => structuredClone(p)); },
+    async claimHooks(id, until) { if ((locks.get(id) ?? 0) > NOW.getTime()) return false; locks.set(id, until.getTime()); return true; },
+    async update(id, patch) { updates.push(structuredClone(patch)); Object.assign(posts.find((p) => p.id === id)!, structuredClone(patch)); if ("hook_lock_until" in patch) locks.delete(id); },
+  };
+  return { store, updates, locks };
+}
+const hdeps = (store: HookStore, fetchFn: Deps["fetch"], over = {}) => ({ store, fetch: fetchFn, sleep: async () => {}, now: () => NOW, pollMs: 1, maxPolls: 3, ...over });
+// every hook container: REELS with trial_params, never anything else
+const hookCreates = (calls: Call[]) => calls.filter((c) => c.method === "POST" && c.path === "IG1/media");
+
+Deno.test("hooks: B and C go out after A as trial reels with MANUAL graduation; media ids kept per hook", async () => {
+  const posts = [hookPost()];
+  const { store } = hookStore(posts);
+  let n = 0;
+  const g = mockGraph({
+    "POST IG1/media": () => ({ id: `HC${++n}` }),
+    "GET HC1": { status_code: "FINISHED" }, "GET HC2": { status_code: "FINISHED" },
+    "POST IG1/media_publish": (p: Record<string, string>) => ({ id: p.creation_id === "HC1" ? "M_B" : "M_C" }),
+    "GET M_B": { permalink: "https://www.instagram.com/reel/b/" }, "GET M_C": { permalink: "https://www.instagram.com/reel/c/" },
+  });
+  const r = await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(r.map((x) => `${x.label}:${x.status}`), ["B:published", "C:published"]);
+  const res = posts[0].hook_results!;
+  assertEquals([res.B.media_id, res.C.media_id], ["M_B", "M_C"]);
+  assertEquals(res.B.permalink, "https://www.instagram.com/reel/b/");
+  const creates = hookCreates(g.calls);
+  assertEquals(creates.length, 2);
+  for (const c of creates) {
+    assertEquals(c.params.media_type, "REELS");
+    assertEquals(c.params.trial_params, TRIAL_PARAMS);
+    assertEquals(JSON.parse(c.params.trial_params), { graduation_strategy: "MANUAL" });
+    assertEquals(c.params.caption, "Carb ice at +15 °C? #pilot");
+    assertMatch(c.params.cover_url, /cover\.jpg$/);
+    assert(!("share_to_feed" in c.params));
+  }
+  assertMatch(creates[0].params.video_url, /hook-b\.mp4$/);
+  assertMatch(creates[1].params.video_url, /hook-c\.mp4$/);
+  assertEquals(posts[0].status, "published"); // A untouched
+  assertEquals(posts[0].remote_media_id, "M_A");
+  assertEquals(posts[0].hook_lock_until, null);
+  // a second run does nothing: every hook is done
+  assertEquals(await publishHooks(hdeps(store, g.fetchFn)), []);
+  assertEquals(hookCreates(g.calls).length, 2);
+});
+
+Deno.test("hooks: Instagram refuses trial reels → error per hook, A stays, never posted as a normal reel", async () => {
+  const posts = [hookPost()];
+  const { store } = hookStore(posts);
+  const g = mockGraph({ "POST IG1/media": { error: { message: "Invalid parameter: trial_params", code: 100 } } });
+  const r = await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(r.map((x) => x.status), ["failed", "failed"]);
+  assertMatch(posts[0].hook_results!.B.error!, /Instagram nimmt Hook B als Trial Reel nicht an.*trial_params/);
+  assertEquals(posts[0].hook_results!.B.status, "failed");
+  // exactly one try per hook, each with trial_params; no media_publish at all
+  const creates = hookCreates(g.calls);
+  assertEquals(creates.length, 2);
+  assert(creates.every((c) => c.params.trial_params === TRIAL_PARAMS));
+  assertEquals(g.count("POST IG1/media_publish"), 0);
+  assertEquals(posts[0].status, "published");
+  assertEquals(posts[0].remote_media_id, "M_A");
+  // the next run does not try again
+  await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(hookCreates(g.calls).length, 2);
+});
+
+Deno.test("hooks: a rate limit is tried again up to the limit, then failed", async () => {
+  const posts = [hookPost({ hook_variants: [HOOKS[0]] })];
+  const { store } = hookStore(posts);
+  const g = mockGraph({ "POST IG1/media": { error: { message: "Application request limit reached", code: 4 } } });
+  for (let i = 1; i < HOOK_MAX_ATTEMPTS; i++) {
+    await publishHooks(hdeps(store, g.fetchFn));
+    assertEquals(posts[0].hook_results!.B.status, "processing");
+    assertMatch(posts[0].hook_results!.B.error!, new RegExp(`Versuch ${i} von ${HOOK_MAX_ATTEMPTS}`));
+  }
+  await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(posts[0].hook_results!.B.status, "failed");
+  assertEquals(hookCreates(g.calls).length, HOOK_MAX_ATTEMPTS);
+});
+
+Deno.test("hooks: a video still processing keeps its container; the next run publishes it once", async () => {
+  const posts = [hookPost({ hook_variants: [HOOKS[0]] })];
+  const { store } = hookStore(posts);
+  let ready = false;
+  const g = mockGraph({
+    "POST IG1/media": { id: "HC1" },
+    "GET HC1": () => ({ status_code: ready ? "FINISHED" : "IN_PROGRESS" }),
+    "POST IG1/media_publish": { id: "M_B" }, "GET M_B": { permalink: null },
+  });
+  await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(posts[0].hook_results!.B.status, "processing");
+  assertEquals(posts[0].hook_results!.B.container_id, "HC1");
+  ready = true;
+  await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(posts[0].hook_results!.B.media_id, "M_B");
+  assertEquals(hookCreates(g.calls).length, 1);
+  assertEquals(g.count("POST IG1/media_publish"), 1);
+});
+
+Deno.test("hooks: a container already PUBLISHED without a media id is never published again", async () => {
+  const posts = [hookPost({ hook_variants: [HOOKS[0]], hook_results: { B: { status: "processing", container_id: "HC9" } } })];
+  const { store } = hookStore(posts);
+  const g = mockGraph({ "GET HC9": { status_code: "PUBLISHED" } });
+  await publishHooks(hdeps(store, g.fetchFn));
+  assertEquals(posts[0].hook_results!.B.status, "failed");
+  assertMatch(posts[0].hook_results!.B.error!, /Nicht nochmals veröffentlicht/);
+  assertEquals(hookCreates(g.calls).length, 0);
+  assertEquals(g.count("POST IG1/media_publish"), 0);
+});
+
+Deno.test("hooks: not before A is out, not while another run holds the post, not after the time window", async () => {
+  const g = mockGraph({ "POST IG1/media": { id: "HC1" }, "GET HC1": { status_code: "FINISHED" }, "POST IG1/media_publish": { id: "M_B" }, "GET M_B": {} });
+  const notYet = hookStore([hookPost({ status: "approved", remote_media_id: null })]);
+  assertEquals(await publishHooks(hdeps(notYet.store, g.fetchFn)), []);
+  const locked = hookStore([hookPost()]);
+  locked.locks.set("p1", NOW.getTime() + 60_000);
+  assertEquals(await publishHooks(hdeps(locked.store, g.fetchFn)), []);
+  assertEquals(hookCreates(g.calls).length, 0);
+  // still open at the end of the window: failed with a note, nothing created
+  const late = [hookPost({ published_at: new Date(NOW.getTime() - (HOOK_WINDOW_H * 3600e3 - 60_000)).toISOString() })];
+  const s = hookStore(late);
+  await publishHooks(hdeps(s.store, g.fetchFn, { now: () => new Date(NOW.getTime() + 120_000) }));
+  assertEquals(late[0].hook_results!.B.status, "failed");
+  assertMatch(late[0].hook_results!.B.error!, /nicht innerhalb von 20 Stunden/);
+  assertEquals(hookCreates(g.calls).length, 0);
+});
+
+Deno.test("hooks: a missing token fails the open hooks with the reason and leaves A alone", async () => {
+  const posts = [hookPost()];
+  const { store } = hookStore(posts);
+  store.token = async () => { throw new Error("Für dieses Konto ist kein Token in Vault hinterlegt (docs/social-setup.md)."); };
+  await publishHooks(hdeps(store, mockGraph({}).fetchFn));
+  assertEquals(posts[0].hook_results!.B.status, "failed");
+  assertMatch(posts[0].hook_results!.C.error!, /kein Token/);
+  assertEquals(posts[0].status, "published");
+});
+
+Deno.test("cleanup: hook videos go 1 day after publishing, their stills with the rest after 14 days", async () => {
+  const day = 86400_000;
+  const fresh = post({ id: "h1", kind: "reel", status: "published", published_at: new Date(NOW.getTime() - 2 * day).toISOString(), media: [{ path: "acc1/h1/a.mp4", type: "video/mp4" }],
+    hook_variants: [{ label: "B", path: "acc1/h1/b.mp4", type: "video/mp4", still: "acc1/h1/b.jpg" }] });
+  const old = post({ id: "h2", kind: "reel", status: "published", published_at: new Date(NOW.getTime() - 15 * day).toISOString(), media: [{ path: "acc1/h2/a.mp4", type: "video/mp4" }],
+    hook_variants: [{ label: "B", path: "acc1/h2/b.mp4", type: "video/mp4", still: "acc1/h2/b.jpg" }] });
+  const { store, removed } = fakeStore([fresh, old]);
+  await cleanup(deps(store, mockGraph({}).fetchFn));
+  assert(removed.includes("acc1/h1/b.mp4"));
+  assert(!removed.includes("acc1/h1/b.jpg"));
+  assert(removed.includes("acc1/h2/b.mp4") && removed.includes("acc1/h2/b.jpg"));
+});

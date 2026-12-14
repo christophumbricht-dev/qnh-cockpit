@@ -40,7 +40,9 @@ const versions = [
       chapters: SCENES.map((s) => `${Math.floor(s.start / 60)}:${String(s.start % 60).padStart(2, "0")} ${s.label}`).join("\n"), shorts: [], assumptions: ["Musik gleichmässig −15 dB unter der Stimme", "Ortsnamen bleiben (Entscheid 28.10.)"],
       thumbnails: [{ path: "logos/leesidelab.svg" }, { name: "thumb_b.jpg" }] } },
   { id: "v2", item_id: "reel", version: 1, source: { kind: "storage", path: "demo/panel1.mp4" }, scenes: [], fps: 30, duration: 18.5, meta: { caption: "Oil pressure high, oil temp low. What's going on? 👇" } },
-  { id: "v3", item_id: "reel", version: 2, source: { kind: "storage", path: "demo/panel1.mp4" }, scenes: [], fps: 30, duration: 18.5, meta: { caption: "Oil pressure high, oil temp low. What's going on? 👇", assumptions: ["Ölanzeigen 12 mm vom Höhenmesser"] } },
+  { id: "v3", item_id: "reel", version: 2, source: { kind: "storage", path: "demo/panel1.mp4" }, scenes: [], fps: 30, duration: 18.5, meta: { caption: "Oil pressure high, oil temp low. What's going on? 👇", assumptions: ["Ölanzeigen 12 mm vom Höhenmesser"],
+      // hook test: two other starts of the same reel, the studio shows only their first seconds after A
+      hooks: [{ label: "B", path: "demo/panel1-b.mp4", hook_seconds: 3.5 }, { label: "C", path: "demo/panel1-c.mp4", hook_seconds: 2.8 }] } },
   { id: "v5", item_id: "yt4", version: 1, source: { kind: "local", name: "yt-thermik/v1/video.mp4" }, scenes: [{ id: "a", label: "Morgens", start: 0, end: 12 }, { id: "b", label: "Felder und Fels", start: 12, end: 30 }], fps: 30, duration: 30,
     meta: { caption: "Entwurf mit Windows-Stimme", assumptions: ["Entwurf: Stimme Microsoft Zira, Bilder als Skizzen"] } },
   { id: "v4", item_id: "car", version: 1, source: { kind: "storage", pages: ["logos/downwind.svg", "logos/leesidelab.svg", "logos/wolkenhof.svg"] }, scenes: [], meta: { caption: "3 Dinge, die dein Papier-Flugbuch nicht kann 👇" } },

@@ -72,3 +72,19 @@ test("placeholder: with two slots a day only the one of the imported post goes (
   assert.deepEqual(replacedPlaceholders([{ ...at13, status: "cancelled" }, at18], reel("2026-12-31T12:00:00Z")), []);
   assert.deepEqual(replacedPlaceholders([at13], { ...reel("2026-12-31T12:00:00Z"), scheduled_at: null }), []);
 });
+
+// ---------- hook tests B/C (14.12.2026) ----------
+import { hookVariant, oldFiles } from "../scripts/social-lib.mjs";
+
+test("hookVariant: one hook_variants entry from the package video and its upload", () => {
+  const v = { label: "B", hook_seconds: 3.5, type: "video/mp4" };
+  assert.deepEqual(hookVariant(v, "p1/x-hook-b.mp4", { seconds: 24.2, width: 1080, height: 1920 }, "p1/x-still.jpg"),
+    { label: "B", path: "p1/x-hook-b.mp4", type: "video/mp4", hook_seconds: 3.5, width: 1080, height: 1920, duration: 24.2, still: "p1/x-still.jpg" });
+  assert.equal("still" in hookVariant(v, "p1/y.mp4"), false);
+});
+
+test("oldFiles: a re-import also removes the old hook videos and their stills", () => {
+  const post = { media: [{ path: "a.mp4", still: "a.jpg" }], cover_path: "c.jpg", hook_variants: [{ label: "B", path: "b.mp4", still: "b.jpg" }, { label: "C", path: "c.mp4" }] };
+  assert.deepEqual(oldFiles(post), ["a.mp4", "a.jpg", "c.jpg", "b.mp4", "b.jpg", "c.mp4"]);
+  assert.deepEqual(oldFiles({ media: [{ path: "x.jpg" }], cover_path: null, hook_variants: null }), ["x.jpg"]);
+});

@@ -80,6 +80,9 @@ export type Post = {
   // quiz: keywords of a correct answer + Christoph's prepared answers to it (comments.ts, answerQuizzes)
   quiz_answer?: string[];
   quiz_correct_replies?: string[];
+  // hook tests B/C (hooks.ts): published after A as trial reels; their files go with the post's files in cleanup()
+  hook_variants?: Array<{ label: string; path: string; type?: string; hook_seconds?: number; still?: string }> | null;
+  hook_results?: Record<string, unknown> | null;
 };
 export type Account = { id: string; app_id?: string; platform: "instagram" | "facebook" | "youtube"; remote_id: string; handle: string; active: boolean; token_expires_at: string | null };
 
@@ -390,14 +393,16 @@ export async function cleanup(deps: Deps, keepDays = 14, videoDays = 1): Promise
   for (const post of await deps.store.publishedWithFiles(new Date(deps.now().getTime() - videoDays * 86400_000))) {
     // a studio video in R2 is not in the bucket (the studio keeps it, Christoph tidies R2 there)
     const local = post.media.filter((m) => m.source !== "r2");
+    const hooks = (post.hook_variants ?? []).filter((h) => h?.path);
     if (new Date(post.published_at!) < all) {
-      await deps.store.removeFiles([...local.map((m) => m.path), ...post.media.flatMap((m) => (m.still ? [m.still] : [])), ...(post.cover_path ? [post.cover_path] : [])]);
+      await deps.store.removeFiles([...local.map((m) => m.path), ...post.media.flatMap((m) => (m.still ? [m.still] : [])), ...(post.cover_path ? [post.cover_path] : []),
+        ...hooks.flatMap((h) => [h.path, ...(h.still ? [h.still] : [])])]);
       await deps.store.update(post.id, { media_deleted_at: deps.now().toISOString() });
       out.push({ id: post.id, status: "files-deleted" });
       continue;
     }
     // removing a file that is already gone is harmless, so no extra state is kept for this step
-    const videos = local.filter((m) => VIDEO_TYPE.test(m.type ?? "") || /\.(mp4|mov)$/i.test(m.path)).map((m) => m.path);
+    const videos = [...local, ...hooks].filter((m) => VIDEO_TYPE.test(m.type ?? "") || /\.(mp4|mov)$/i.test(m.path)).map((m) => m.path);
     if (!videos.length) continue;
     await deps.store.removeFiles(videos);
     out.push({ id: post.id, status: "videos-deleted" });

@@ -1168,6 +1168,16 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .dev-story .dev-bar i { flex: 1; height: 2px; border-radius: 2px; background: rgba(255,255,255,.4); }
 .dev-story .dev-bar i.on { background: rgba(255,255,255,.9); }
 .st-frame[data-swipe] { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* hook tests: swipe up/down in the reel switches A → Hook B → Hook C */
+.st-frame[data-swipe="hooks"] { touch-action: pan-x; }
+.st-hook-label { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 3; display: grid; justify-items: center; gap: 2px; padding: 6px 12px; border-radius: 8px; background: rgba(11, 114, 133, .92); color: #fff; font: 600 15px/1.1 "Space Grotesk", system-ui, sans-serif; pointer-events: none; }
+.st-hook-label small { font: 400 11px/1.2 "IBM Plex Sans", system-ui, sans-serif; opacity: .9; }
+.st-hook-nav { position: absolute; left: 0; right: 0; bottom: 120px; z-index: 3; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+.st-hook-btn { pointer-events: auto; border: 1px solid rgba(255, 255, 255, .85); border-radius: 999px; padding: 7px 14px; background: #0B7285; color: #fff; font: 600 13px/1.2 "IBM Plex Sans", system-ui, sans-serif; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.st-hook-btn:hover, .st-hook-btn:focus-visible { background: #102A43; }
+.st-hook-hint { margin: 4px 0; }
+.hook-test { margin: 8px 0 14px; }
+.hook-win td { font-weight: 600; }
 .dev-storyscreen .st-frame.pages { background: #000; }
 .st-frame.pages:fullscreen { aspect-ratio: auto; max-height: none; background: #000; border-radius: 0; }
 .st-frame.pages.st-fs { position: fixed; inset: 0; z-index: 1000; width: auto; aspect-ratio: auto; max-height: none; background: #000; border-radius: 0; }

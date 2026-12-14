@@ -146,3 +146,49 @@ Deno.test("backfill: past days only, Swiss midnight to midnight, marked as backf
   assertEquals(accountDays[0].metrics, { reach: 500, views: 800, backfilled: 1 });
   assertEquals(seen[0], `${zurichMidnight("2026-10-18")}-${zurichMidnight("2026-10-18") + 86400}`);
 });
+
+// ---------- hook tests B/C: insights of the trial reels (14.12.2026) ----------
+import { TRIAL_KIND } from "./stats.ts";
+function hookRoutes(extra: Record<string, unknown>) {
+  return {
+    IG1: { followers_count: 400, follows_count: 1, media_count: 30 },
+    "IG1/insights": insights({ reach: 10 }),
+    "IG1/media": { data: [{ id: "17900000001", caption: "Carb ice", media_type: "VIDEO", media_product_type: "REELS", timestamp: "2026-10-19T12:00:00+0000", permalink: "https://www.instagram.com/reel/a/" }] },
+    "IG1/stories": { data: [] },
+    "17900000001/insights": insights({ views: 2400, reels_skip_rate: 42 }),
+    ...extra,
+  };
+}
+const hookStore = (hooks: Array<{ media_id: string; label: string }>) => {
+  const s = fakeStore();
+  s.store.hookMedia = async () => hooks.map((h) => ({ ...h, caption: "Carb ice", permalink: null, posted_at: "2026-10-19T12:10:00Z" }));
+  return s;
+};
+
+Deno.test("stats: trial reels B/C get their own rows with insights, also when /media leaves them out", async () => {
+  const { store, media } = hookStore([{ media_id: "17900000002", label: "B" }, { media_id: "17900000003", label: "C" }]);
+  const m = mockFetch(hookRoutes({ "17900000002/insights": insights({ views: 800, reels_skip_rate: 35.5, ig_reels_avg_watch_time: 8150 }) }));
+  const r = await collectStats({ store, fetch: m.fn, now: () => NOW });
+  assertEquals(r[0].status, "ok");
+  assertEquals(r[0].note, undefined);
+  const b = media.find((x) => x.media_id === "17900000002")!;
+  assertEquals(b.kind, TRIAL_KIND);
+  assertEquals(b.caption, "[Hook B] Carb ice");
+  assertEquals(b.metrics, { views: 800, reels_skip_rate: 35.5, ig_reels_avg_watch_time: 8150 });
+  // C: Instagram refuses every metric → saved without numbers, the run goes on
+  assertEquals(media.find((x) => x.media_id === "17900000003")!.metrics, {});
+});
+
+Deno.test("stats: when Instagram gives no numbers for any trial reel, the result says so", async () => {
+  const { store } = hookStore([{ media_id: "17900000002", label: "B" }]);
+  const r = await collectStats({ store, fetch: mockFetch(hookRoutes({})).fn, now: () => NOW });
+  assertEquals(r[0].status, "ok");
+  assertEquals(r[0].note, "Instagram liefert für die Trial Reels (Hook B/C) noch keine Zahlen.");
+});
+
+Deno.test("stats: a trial reel already in /media is not fetched twice", async () => {
+  const { store, media } = hookStore([{ media_id: "17900000001", label: "B" }]);
+  const m = mockFetch(hookRoutes({}));
+  await collectStats({ store, fetch: m.fn, now: () => NOW });
+  assertEquals(media.filter((x) => x.media_id === "17900000001").length, 1);
+});

@@ -296,3 +296,18 @@ test("mediaWithR2: the draft's video notes its R2 copy; r2Plan keeps a copy a wa
   // an approved post still reads the old copy: it stays although it is an old version
   assert.deepEqual(r2Plan({ items, versions, posts: [{ id: "pa", status: "approved", media: [{ path: "p/0.mp4", r2: { key: "studio/a/v1/video.mp4", of: "p/0.mp4" } }] }] }), []);
 });
+
+// ---------- hook tests B/C (14.12.2026) ----------
+import { markerLine, reviewFile } from "../scripts/studio-lib.mjs";
+test("versionFromPost carries the hooks B/C for the studio; markers on a hook say so", () => {
+  const reel = { kind: "reel", caption: "c", media: [{ path: "p/a.mp4", type: "video/mp4", duration: 24 }],
+    hook_variants: [{ label: "B", path: "p/b.mp4", type: "video/mp4", hook_seconds: 3.5, still: "p/b.jpg", width: 1080 }, { label: "C", path: "p/c.mp4", type: "video/mp4", hook_seconds: 2.8 }] };
+  assert.deepEqual(versionFromPost(reel).meta.hooks, [{ label: "B", path: "p/b.mp4", hook_seconds: 3.5, still: "p/b.jpg" }, { label: "C", path: "p/c.mp4", hook_seconds: 2.8 }]);
+  assert.equal("hooks" in versionFromPost({ ...reel, hook_variants: null }).meta, false);
+  const m = { id: "m1", target: "medium", at: 1.2, scene_id: null, category: "picture", body: "Text zu klein", status: "open", variant: "B" };
+  assert.match(markerLine(m), /^m1 {2}Hook B · 1\.2 s/);
+  assert.doesNotMatch(markerLine({ ...m, variant: null }), /Hook/);
+  const file = reviewFile({ id: "i", current_version: 1 }, [m, { ...m, id: "m2", variant: null }]);
+  assert.equal(file.markers[0].variant, "B");
+  assert.equal("variant" in file.markers[1], false);
+});

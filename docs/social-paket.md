@@ -85,6 +85,31 @@ Das Cockpit prüft alles beim Import und zeigt Fehler im Editor an. Ein Paket mi
 - Den ersten Kommentar schreibt das Cockpit nach dem Hochladen; **anpinnen** geht nur von Hand in YouTube.
 - Für Instagram und YouTube je ein eigenes Paket (eigener Ordner), z. B. `…-nebel-1` und `…-nebel-1-yt`.
 
+### Hook-Test A/B/C (Instagram-Reels, ab Januar 2027)
+
+Ein Reel kann bis zu zwei weitere Anfänge mitbringen: dasselbe Reel, nur die ersten Sekunden anders. A geht normal an alle raus. Nach A veröffentlicht das Cockpit B und C als **Trial Reels** (nur für Nicht-Follower, `graduation_strategy: MANUAL`, nie automatisch geteilt). Gewinner ist der Anfang mit den wenigsten Wischern in den ersten 3 Sekunden.
+
+```json
+{
+  "account": "leesidelab/instagram",
+  "kind": "reel",
+  "media": ["reel.mp4"],
+  "cover": "cover.jpg",
+  "variants": [
+    { "label": "B", "file": "hook-b.mp4", "hook_seconds": 3.5 },
+    { "label": "C", "file": "hook-c.mp4", "hook_seconds": 2.8 }
+  ]
+}
+```
+- `label`: zuerst `B`, dann `C` (C nur mit B). Höchstens zwei.
+- `file`: das **ganze** Reel mit dem neuen Anfang (MP4, 9:16, wie A), eine eigene Datei im Paket, nicht dieselbe wie A.
+- `hook_seconds`: wie lang der neue Anfang ist, 1 bis 15 Sekunden. Das Studio zeigt von B und C nur diese Sekunden, in Schlaufe.
+- Nur Instagram-Reels. Caption, Titelbild und KI-Info gelten für alle drei; B und C bekommen keinen ersten Kommentar.
+- Ein Freigeben gilt für A, B und C zusammen. Nach der Freigabe sind B und C eingefroren wie das Video.
+- Lehnt Instagram Trial Reels ab, bleibt A online, und beim Beitrag steht der Fehler pro Hook. B und C werden **nie** als normale Reels veröffentlicht.
+- Zahlen: Social → Statistik → «Hook-Tests», oder `npm.cmd run social -- stats --json` (Feld `hook_tests`). Ein Gewinner steht erst fest, wenn jede Version 500 Aufrufe hat.
+- Pakete ohne `variants` bleiben wie bisher. Nur der automatische Import (`npm run social -- import`) übernimmt B und C, nicht «Paket importieren» im Cockpit.
+
 ### Quizfrage mit Auflösung
 
 ```json

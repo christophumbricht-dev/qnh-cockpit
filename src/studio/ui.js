@@ -23,7 +23,7 @@ const clampRate = (r) => Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(r / RA
 const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.` : "ohne Tag");
 
 export function createStudio({ S, render, toast, errorText, approvePost, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
-  S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", weekStart: null, local: {}, urls: {}, mediaFor: null, save: null };
+  S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", weekStart: null, local: {}, urls: {}, mediaFor: null, save: null, hook: null };
   const st = () => S.studio;
   let unsubscribe = null, reloadTimer, again = false, ownWriteAt = 0, busy = false;
   // per load: versions by item (sorted), open marker counts by item, R2 usage
@@ -41,7 +41,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   video.addEventListener("loadedmetadata", () => { video.playbackRate = rate; });
   video.addEventListener("error", async () => {
     const it = item(), ver = it && current(it);
-    if (!ver || ver.source?.kind !== "r2" || st().local[ver.id] || video.dataset.retried === ver.id) return;
+    if (!ver || hookOf(ver) || ver.source?.kind !== "r2" || st().local[ver.id] || video.dataset.retried === ver.id) return;
     video.dataset.retried = ver.id;
     const at = video.currentTime;
     data.forgetMedia(ver.source);
@@ -86,6 +86,29 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   const versionsOf = (it) => index.versions.get(it.id) ?? [];
   const current = (it) => { const list = versionsOf(it); return list.find((v) => v.version === it.current_version) ?? list.at(-1) ?? null; };
   const markersOf = (it) => sortMarkers(markersFor(st().value?.markers ?? [], it));
+  // hook tests (Christoph 14.12.2026): the reel A plays in full; a swipe up in the phone (or «Hook B ▲») shows only the
+  // new start of B (its first hook_seconds, looped), then of C. One approval covers A, B and C (the Social post).
+  const hooksOf = (ver) => ver?.meta?.hooks ?? [];
+  const hookOf = (ver) => (st().hook != null ? hooksOf(ver)[st().hook] ?? null : null);
+  const variantOf = (ver) => hookOf(ver)?.label ?? null;
+  const mediaKey = (ver) => { const h = hookOf(ver); return h ? `${ver.id}#hook-${h.label}` : ver.id; };
+  // markers of what is on screen: A without a variant, a hook only its own
+  const onScreen = (ms, ver) => ms.filter((m) => (m.variant ?? null) === variantOf(ver));
+  let pendingSeek = null, loopTimer = 0;   // a marker of another hook was tapped: jump there once its clip is loaded
+  function setHook(n) {
+    const it = item(), ver = it && current(it);
+    const list = hooksOf(ver);
+    const next = n == null || n < 0 || !list.length ? null : Math.min(n, list.length - 1);
+    if (next === st().hook) return false;
+    const playing = !video.paused;
+    st().hook = next;
+    st().form = null;
+    video.pause();
+    st().mediaFor = null;
+    if (playing || next != null) video.dataset.autoplay = "1";
+    render();
+    return true;
+  }
   // Christoph's turn: an idea to confirm, a draft or a version to look at
   const waiting = () => items().filter((i) => christophsTurn(i.status));
   const ideas = () => items().filter((i) => i.status === "idea").sort((a, b) => String(a.day).localeCompare(String(b.day)));
@@ -198,22 +221,28 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   async function ensureMedia(it) {
     const ver = current(it);
     if (!ver) return;
-    const key = ver.id;
+    const key = mediaKey(ver);
     if (st().mediaFor === key) return;
     st().mediaFor = key;
     // thumbnails of a long video: R2 keys or Social bucket paths
     const thumbs = ver.meta?.thumbnails ?? [];
     const turls = await Promise.all(thumbs.map((t) => data.mediaUrl(t?.key ? { kind: "r2", key: t.key } : t?.path ? { kind: "storage", path: t.path } : null)));
     if (st().mediaFor !== key) return;   // another post was opened meanwhile
-    turls.forEach((u, i) => { st().urls[`${key}#t${i}`] = u; });
+    turls.forEach((u, i) => { st().urls[`${ver.id}#t${i}`] = u; });
     if (pagesOf(it)) { if (turls.length) render(); return; }
-    const url = st().local[key] ?? await data.mediaUrl(ver.source);
+    // a hook clip comes from the Social bucket (the browser loads only the first seconds it plays)
+    const hook = hookOf(ver);
+    const url = st().local[key] ?? await data.mediaUrl(hook ? { kind: "storage", path: hook.path } : ver.source);
     if (st().mediaFor !== key) return;
     st().urls[key] = url;
     if (url && video.src !== url) { rate = 1; video.src = url; video.load(); }
     if (!url) video.removeAttribute("src");
+    if (url && video.dataset.autoplay) { delete video.dataset.autoplay; video.play().catch(() => {}); }
     render();
   }
+  // a hook loops its new start; A shows the way to the hooks when it ends
+  video.addEventListener("loadedmetadata", () => { if (pendingSeek != null) { video.currentTime = pendingSeek; pendingSeek = null; } });
+  video.addEventListener("ended", () => { const it = item(), ver = it && current(it); if (hookOf(ver)) { video.currentTime = 0; video.play().catch(() => {}); } });
   // a tap on the iPhone or laptop: the video alone in full screen with the browser's own controls (Christoph 29.10.2026);
   // the iPhone has no element full screen, only its video player (webkitEnterFullscreen)
   function full() {
@@ -246,10 +275,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       const f = input.files?.[0];
       if (!f) return;
       const url = URL.createObjectURL(f);
-      if (st().local[ver.id]) URL.revokeObjectURL(st().local[ver.id]);
-      st().local[ver.id] = url;
-      st().urls[ver.id] = url;
-      st().mediaFor = ver.id;
+      const key = mediaKey(ver);
+      if (st().local[key]) URL.revokeObjectURL(st().local[key]);
+      st().local[key] = url;
+      st().urls[key] = url;
+      st().mediaFor = key;
       rate = 1;
       video.src = url;
       video.load();
@@ -499,23 +529,38 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       ${nPages > 1 ? `<button class="btn ghost" data-action="st-save" data-value="pages"${dis}>⬇ Alle ${nPages} Bilder</button>` : ""}${busy}${err}</div>`;
   }
 
+  // the hooks in the phone: label «Hook B», the arrows up (next) and down (back to A / B)
+  function hookBar(ver) {
+    const list = hooksOf(ver);
+    if (!list.length) return "";
+    const h = st().hook;
+    const next = h == null ? list[0] : list[h + 1];
+    const prev = h == null ? null : h === 0 ? "A" : `Hook ${list[h - 1].label}`;
+    return `${h != null ? `<span class="st-hook-label">Hook ${esc(list[h].label)}<small>nur die ersten ${esc(String(list[h].hook_seconds).replace(".", ","))} s</small></span>` : ""}
+      <div class="st-hook-nav">${prev ? `<button class="st-hook-btn" data-action="st-hook" data-value="-1" title="Zurück">▼ ${esc(prev)}</button>` : ""}${next ? `<button class="st-hook-btn" data-action="st-hook" data-value="1" title="Nach oben wischen">▲ Hook ${esc(next.label)}</button>` : ""}</div>`;
+  }
   function playerView(it, ver, ms) {
     const s = st();
-    const url = s.urls[ver.id];
+    const hook = hookOf(ver);
+    const url = s.urls[mediaKey(ver)];
     const vertical = it.format !== "video_long";
-    const dur = ver.duration || video.duration || 0;
-    const ticks = (ver.scenes ?? []).map((sc) => `<span class="st-scene" style="left:${dur ? (sc.start / dur) * 100 : 0}%" title="${esc(sc.label)}"></span>`).join("");
+    const dur = hook ? hook.hook_seconds : ver.duration || video.duration || 0;
+    ms = onScreen(ms, ver);
+    const ticks = hook ? "" : (ver.scenes ?? []).map((sc) => `<span class="st-scene" style="left:${dur ? (sc.start / dur) * 100 : 0}%" title="${esc(sc.label)}"></span>`).join("");
     const mticks = ms.filter((m) => m.target === "medium").map((m) => { const p = placed(m, ver); return p.at == null ? "" : `<button class="st-mtick st-m-${m.status}" style="left:${dur ? (p.at / dur) * 100 : 0}%" data-action="st-seek" data-value="${p.at}" title="${esc(m.body)}"></button>`; }).join("");
     const spot = s.form?.x != null ? `<span class="st-spot form" style="left:${s.form.x}%;top:${s.form.y}%"></span>` : "";
     const spots = ms.filter((m) => m.target === "medium" && m.x != null).map((m) => { const p = placed(m, ver); return p.at == null ? "" : `<span class="st-spot st-m-${m.status}" data-at="${p.at}" style="left:${m.x}%;top:${m.y}%" title="${esc(m.body)}"></span>`; }).join("");
-    return `${device(it, ver, `<div class="st-frame${vertical ? " vertical" : ""}">
+    const hooked = hooksOf(ver).length > 0;
+    return `${device(it, ver, `<div class="st-frame${vertical ? " vertical" : ""}"${hooked ? ' data-swipe="hooks"' : ""}>
         <div class="st-video-slot" id="st-video-slot"></div>
         ${screenOverlay(it, ver)}
         <div class="st-overlay${s.form?.target === "medium" ? " placing" : ""}" data-action="st-spot">${spots}${spot}</div>
-        ${url ? "" : `<div class="st-nomedia"><p>${ver.source?.kind === "r2" ? "Das Video liegt in Cloudflare R2, ist aber gerade nicht erreichbar." : ver.source?.kind === "removed" ? "Das Video wurde aus dem Speicher entfernt (alte Fassung, veröffentlicht oder storniert)." : "Kein Video verfügbar."}</p><button class="btn" data-action="st-local">Video vom PC öffnen</button></div>`}
+        ${hookBar(ver)}
+        ${url ? "" : `<div class="st-nomedia"><p>${hook ? `Das Video von Hook ${esc(hook.label)} ist nicht verfügbar.` : ver.source?.kind === "r2" ? "Das Video liegt in Cloudflare R2, ist aber gerade nicht erreichbar." : ver.source?.kind === "removed" ? "Das Video wurde aus dem Speicher entfernt (alte Fassung, veröffentlicht oder storniert)." : "Kein Video verfügbar."}</p><button class="btn" data-action="st-local">Video vom PC öffnen</button></div>`}
       </div>`)}
       <div class="st-timeline" data-action="st-scrub">${ticks}${mticks}<span class="st-playhead" id="st-playhead"></span></div>
-      <div class="st-time"><b id="st-time">${fmtTime(video.currentTime || 0)}</b><span class="muted" id="st-scene">${esc(sceneAt(ver.scenes, video.currentTime || 0)?.label ?? "")}</span><span class="muted">${fmtTime(dur)}</span></div>
+      <div class="st-time"><b id="st-time">${fmtTime(video.currentTime || 0)}</b><span class="muted" id="st-scene">${hook ? `Hook ${esc(hook.label)}` : esc(sceneAt(ver.scenes, video.currentTime || 0)?.label ?? "")}</span><span class="muted">${fmtTime(dur)}</span></div>
+      ${hooked ? `<p class="small st-hook-hint">${hook ? `Hook ${esc(hook.label)}: nur der neue Anfang, in Schlaufe. Marker gelten für Hook ${esc(hook.label)}.` : `Dieses Reel hat ${hooksOf(ver).length === 1 ? "einen neuen Anfang (Hook B)" : "zwei neue Anfänge (Hook B und C)"}. Nach A im iPhone nach oben wischen oder «▲ Hook ${esc(hooksOf(ver)[0].label)}» tippen.`} Ein Freigeben gilt für A, B und C zusammen.</p>` : ""}
       <div class="st-controls">
         <button class="btn ghost" data-action="st-key" data-value="sceneBack" title="Zum Szenenanfang">⏮</button>
         <button class="btn ghost" data-action="st-key" data-value="back" title="Zurück (Pfeil links)">−${arrowStep(it.format)} s</button>
@@ -535,7 +580,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       </div>
       ${rate < 0.5 || rate > 2 ? `<p class="small warn-text">Bei ${rate * 100} % spielen Safari und das iPhone keinen Ton ab, Chrome nur verzerrt. Für den Ton 100 % wählen.</p>` : ""}
       ${saveRow(it, ver, "video")}
-      ${url && ver.source?.kind !== "local" ? `<p class="small"><button class="link" data-action="st-local">Video stattdessen vom PC öffnen</button></p>` : ""}
+      ${url && ver.source?.kind !== "local" ? `<p class="small"><button class="link" data-action="st-local">${hook ? `Hook ${esc(hook.label)}` : "Video"} stattdessen vom PC öffnen</button></p>` : ""}
       <p class="small" id="st-audio"></p>
       <p class="muted small st-keys">Version ${typeof __BUILD__ === "string" ? __BUILD__ : "dev"} · Leertaste Start/Pause · ← → ${arrowStep(it.format)} s · , . ein Bild (in der Pause) · M Marker · Klick aufs Bild: Vollbild, beim Marker: Stelle</p>`;
   }
@@ -561,7 +606,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   function formView(it) {
     const f = st().form;
     if (!f) return `<div class="st-quick"><button class="btn ghost" data-action="st-mark-target" data-value="general">Rückmeldung zum ganzen Beitrag</button></div>`;
-    const where = f.target !== "medium" ? TARGETS[f.target] : f.page != null ? `Seite ${f.page + 1}` : `${fmtTime(f.at)}${f.scene_label ? ` · ${f.scene_label}` : ""}`;
+    const where = f.target !== "medium" ? TARGETS[f.target] : f.page != null ? `Seite ${f.page + 1}` : `${f.variant ? `Hook ${f.variant} · ` : ""}${fmtTime(f.at)}${f.scene_label ? ` · ${f.scene_label}` : ""}`;
     return `<form class="st-form card" data-form="st-marker">
       <div class="st-form-head"><b>${f.id ? "Marker ändern" : "Neuer Marker"}</b><span class="muted small">${esc(where)}${f.x != null ? " · Stelle gesetzt" : f.target === "medium" ? " · Klick ins Bild für die Stelle" : ""}</span></div>
       <div class="chips">${Object.entries(CATEGORIES).map(([k, l]) => `<button type="button" class="chip${f.category === k ? " on" : ""}" data-action="st-cat" data-value="${k}">${esc(l)}</button>`).join("")}</div>
@@ -575,11 +620,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     const review2 = it.status === "review2";
     return `<ul class="st-markers">${ms.map((m) => {
       const p = placed(m, ver);
-      const where = m.target !== "medium" ? TARGETS[m.target] : m.page != null ? `Seite ${m.page + 1}` : p.removed ? "Szene entfernt" : fmtTime(p.at);
+      const where = `${m.variant ? `Hook ${m.variant} · ` : ""}${m.target !== "medium" ? TARGETS[m.target] : m.page != null ? `Seite ${m.page + 1}` : p.removed ? "Szene entfernt" : fmtTime(p.at)}`;
       const jump = m.target === "medium" && (p.at != null || m.page != null);
       const editable = m.status === "draft";
       return `<li class="st-m st-m-${m.status}">
-        <div class="st-m-top">${jump ? `<button class="link" data-action="st-seek" data-value="${m.page != null ? `p${m.page}` : p.at}">${esc(where)}</button>` : `<b class="small">${esc(where)}</b>`}
+        <div class="st-m-top">${jump ? `<button class="link" data-action="st-seek" data-value="${m.page != null ? `p${m.page}` : p.at}" data-variant="${esc(m.variant ?? "")}">${esc(where)}</button>` : `<b class="small">${esc(where)}</b>`}
           <span class="muted small">${esc(CATEGORIES[m.category] ?? m.category)}</span><span class="pill st-m-${m.status}">${esc(MARKER_STATUS[m.status])}</span></div>
         ${(() => { const t = splitFollowUps(m.body); return `<p>${esc(t.body)}</p>${t.followUps.map((f) => `<p class="st-follow-txt"><b>Noch nicht:</b> ${esc(f)}</p>`).join("")}`; })()}
         ${m.note ? `<p class="st-note"><b>Claude:</b> ${esc(m.note)}</p>` : ""}
@@ -627,12 +672,23 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     const ver = it && current(it);
     const el = document.getElementById("st-time");
     if (!el || !ver) return;
+    const hook = hookOf(ver);
+    // a hook plays only its new start, again and again
+    if (hook && !video.paused && video.currentTime >= hook.hook_seconds) video.currentTime = 0;
+    // timeupdate comes only about 4 times a second: the last bit before the end is timed exactly
+    else if (hook && !video.paused && !loopTimer && hook.hook_seconds - video.currentTime < 0.35) {
+      loopTimer = setTimeout(() => {
+        loopTimer = 0;
+        const h = hookOf(current(item()));
+        if (h && !video.paused && video.currentTime >= h.hook_seconds - 0.08) video.currentTime = 0;
+      }, Math.max(0, (hook.hook_seconds - video.currentTime) * 1000 / (video.playbackRate || 1)));
+    }
     const t = video.currentTime || 0;
     el.textContent = fmtTime(t);
     const sc = document.getElementById("st-scene");
-    if (sc) sc.textContent = sceneAt(ver.scenes, t)?.label ?? "";
+    if (sc) sc.textContent = hook ? `Hook ${hook.label}` : sceneAt(ver.scenes, t)?.label ?? "";
     const ph = document.getElementById("st-playhead");
-    const dur = ver.duration || video.duration || 0;
+    const dur = hook ? hook.hook_seconds : ver.duration || video.duration || 0;
     if (ph && dur) ph.style.left = `${(t / dur) * 100}%`;
     const play = document.getElementById("st-play");
     if (play) play.textContent = video.paused ? "▶" : "❚❚";
@@ -655,7 +711,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   function seek(t) {
     const it = item();
     const ver = it && current(it);
-    const dur = ver?.duration || video.duration || 0;
+    const dur = hookOf(ver)?.hook_seconds || ver?.duration || video.duration || 0;
     video.currentTime = Math.max(0, dur ? Math.min(dur, t) : t);
     tick();
   }
@@ -678,6 +734,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "prevPage": st().page = Math.max(0, st().page - 1); render(); return true;
       case "nextPage": st().page = Math.min(data.pageUrls(ver?.source).length - 1, st().page + 1); render(); return true;
       case "mark": startMarker(it, "medium"); return true;
+      case "hookNext": return setHook(st().hook == null ? 0 : st().hook + 1);
+      case "hookPrev": return st().hook == null ? false : setHook(st().hook - 1);
       case "blur": document.activeElement?.blur?.(); return true;
       default: return false;
     }
@@ -689,7 +747,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     video.pause();
     const base = { item_id: it.id, version: ver.version, target, category: target === "medium" ? "picture" : "text", body: "", x: null, y: null };
     if (target === "medium" && pagesOf(it)) st().form = { ...base, page: st().page, at: null };
-    else if (target === "medium") {
+    else if (target === "medium" && hookOf(ver)) {
+      // on a hook: the time within its clip, no scene (the scenes belong to A)
+      st().form = { ...base, variant: hookOf(ver).label, at: Math.round((video.currentTime || 0) * 1000) / 1000, page: null, scene_id: null, offset_s: null };
+    } else if (target === "medium") {
       const t = Math.round((video.currentTime || 0) * 1000) / 1000;
       const a = anchor(ver.scenes, t);
       st().form = { ...base, at: t, page: null, ...a, scene_label: sceneAt(ver.scenes, t)?.label ?? null };
@@ -703,6 +764,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   function onKeydown(e) {
     if (S.tab === "studio" && st().lightbox && e.key === "Escape") { e.preventDefault(); lightbox(false); return true; }
     if (S.tab !== "studio" || S.sheet || S.search?.open || document.fullscreenElement || !item() || e.ctrlKey || e.metaKey || e.altKey) return false;
+    // hook tests: ↓ the next hook (like swiping up in the phone), ↑ back
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !inText(e.target) && hooksOf(current(item())).length) {
+      e.preventDefault();
+      return act(e.key === "ArrowDown" ? "hookNext" : "hookPrev") || true;
+    }
     const a = keyAction({ key: e.key, inText: inText(e.target), format: pagesOf(item()) ? "carousel" : item().format, paused: video.paused });
     if (!a) return false;
     e.preventDefault();
@@ -715,6 +781,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     st().page = 0;
     st().form = null;
     st().mediaFor = null;
+    st().hook = null;
     video.pause();
     location.hash = `#studio/${id}`;
   }
@@ -733,7 +800,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "st-filter": s.filter = el.dataset.value; break;
       case "st-week": { const n = Number(el.dataset.value); s.weekStart = n === 0 ? null : addDaysIso(s.weekStart ?? mondayOf(today()), n); break; }
       case "st-open": openItem(id); return true;
-      case "st-close": s.itemId = null; s.round = null; video.pause(); location.hash = "#studio"; return true;
+      case "st-close": s.itemId = null; s.round = null; s.hook = null; video.pause(); location.hash = "#studio"; return true;
       case "st-round": {
         const mon = el.dataset.value, end = addDaysIso(mon, 6);
         const list = roundOrder(items().filter((i) => i.day >= mon && i.day <= end && LOOKING.includes(i.status) && (s.filter === "all" || i.channel === s.filter)));
@@ -748,6 +815,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         return true;
       }
       case "st-key": act(el.dataset.value); return true;
+      case "st-hook": act(Number(el.dataset.value) > 0 ? "hookNext" : "hookPrev"); return true;
       case "st-day": openDay(el.dataset.channel, el.dataset.value); return true;
       case "st-sound":
         video.muted = !video.muted;
@@ -768,6 +836,13 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         const v = String(el.dataset.value);
         if (v.startsWith("p")) { s.page = Number(v.slice(1)); break; }
         video.pause();
+        // a marker on another version (A, Hook B, Hook C): switch there first, jump once the clip is loaded
+        const it = item(), ver = it && current(it);
+        const want = el.dataset.variant || null;
+        if (ver && el.dataset.variant !== undefined && want !== variantOf(ver)) {
+          const n = want ? hooksOf(ver).findIndex((h) => h.label === want) : -1;
+          if (!want || n >= 0) { pendingSeek = Number(v); setHook(want ? n : null); delete video.dataset.autoplay; return true; }
+        }
         seek(Number(v));
         return true;
       }
@@ -881,13 +956,22 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   // swipe through the pages inside the phone like on Instagram (finger or mouse drag); the click that
   // follows a swipe must not open full screen or place a marker spot
   let swipe = null, swiped = 0;
+  // a reel with hooks: swipe up = the next hook (B, then C), swipe down = back (like the Reels feed)
   document.addEventListener("pointerdown", (e) => {
-    swipe = e.isPrimary && e.target.closest?.('[data-swipe="pages"]') ? { x: e.clientX, y: e.clientY } : null;
+    const area = e.isPrimary && e.target.closest?.('[data-swipe="pages"], [data-swipe="hooks"]');
+    swipe = area ? { x: e.clientX, y: e.clientY, hooks: area.dataset.swipe === "hooks" } : null;
   });
   document.addEventListener("pointerup", (e) => {
     if (!swipe) return;
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    const hooks = swipe.hooks;
     swipe = null;
+    if (hooks) {
+      if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+      swiped = Date.now();
+      act(dy < 0 ? "hookNext" : "hookPrev");
+      return;
+    }
     if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     swiped = Date.now();
     act(dx < 0 ? "nextPage" : "prevPage");
@@ -903,7 +987,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       const it = item();
       const ver = it && current(it);
       const r = tl.getBoundingClientRect();
-      const dur = ver?.duration || video.duration || 0;
+      const dur = hookOf(ver)?.hook_seconds || ver?.duration || video.duration || 0;
       if (dur) seek(((e.clientX - r.left) / r.width) * dur);
       return true;
     }
@@ -949,7 +1033,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   }
 
   const setItemFromRoute = (id) => {
-    if (id && id !== st().itemId) { st().itemId = id; st().form = null; st().mediaFor = null; st().page = 0; st().lightbox = false; }
+    if (id && id !== st().itemId) { st().itemId = id; st().form = null; st().mediaFor = null; st().page = 0; st().lightbox = false; st().hook = null; }
     if (!id) { st().itemId = null; st().round = null; st().lightbox = false; video.pause(); }
   };
 

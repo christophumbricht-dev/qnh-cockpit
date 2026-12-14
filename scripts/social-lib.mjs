@@ -72,3 +72,18 @@ export const replacedPlaceholders = (posts, saved) => {
     .sort((a, b) => Math.abs(new Date(a.scheduled_at).getTime() - at) - Math.abs(new Date(b.scheduled_at).getTime() - at));
   return near.slice(0, 1);
 };
+
+// Hook tests (14.12.2026): one entry of social_posts.hook_variants from a package video and its upload
+//   v: { label, hook_seconds, type, width?, height? }  prepared: prepareVideo() result  still: Storage path or null
+export const hookVariant = (v, path, prepared = {}, still = null) => ({
+  label: v.label, path, type: v.type || "video/mp4", hook_seconds: v.hook_seconds,
+  width: v.width ?? prepared.width ?? null, height: v.height ?? prepared.height ?? null, duration: prepared.seconds ?? null,
+  ...(still ? { still } : {}),
+});
+
+// every Storage file a draft names (media, their stills, cover, hook videos and their stills): removed after a re-import
+export const oldFiles = (post) => [
+  ...(post.media ?? []).flatMap((m) => [m.path, ...(m.still ? [m.still] : [])]),
+  ...(post.cover_path ? [post.cover_path] : []),
+  ...(post.hook_variants ?? []).flatMap((h) => [h.path, ...(h.still ? [h.still] : [])]),
+].filter(Boolean);

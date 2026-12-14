@@ -16,7 +16,12 @@ export type StatsStore = {
   token(accountId: string): Promise<string>;
   saveAccountDay(accountId: string, day: string, metrics: Record<string, number>): Promise<void>;
   saveMediaDays(rows: MediaRow[]): Promise<void>;
+  // hook tests: the published trial reels B/C of an account (hooks.ts), also when Instagram leaves them out of /media
+  hookMedia?(accountId: string, since: Date): Promise<Array<{ media_id: string; label: string; caption: string; permalink: string | null; posted_at: string | null }>>;
 };
+// rows of trial reels that are not in the account's media list
+export const TRIAL_KIND = "TRIAL_REELS";
+export const HOOK_STATS_DAYS = 60;
 export type StatsDeps = { store: StatsStore; fetch: FetchFn; now: () => Date; google?: GoogleConfig | null };
 
 // per media type (Instagram API with Instagram Login, v25). impressions/plays are gone – "views" replaces them.
@@ -210,8 +215,21 @@ export async function collectStats(deps: StatsDeps, mediaLimit = 50): Promise<St
           metrics: { ...base, ...insights },
         });
       }
+      // hook tests: insights of the trial reels B/C. Instagram may list them in /media (then they are in rows already)
+      // or not; if it gives no numbers for them, the row is still saved without metrics and the cockpit says so
+      let note: string | undefined;
+      const hooks = deps.store.hookMedia ? await deps.store.hookMedia(acc.id, new Date(deps.now().getTime() - HOOK_STATS_DAYS * 864e5)).catch(() => []) : [];
+      let hookNumbers = 0;
+      for (const h of hooks) {
+        const seen = rows.find((r) => r.media_id === h.media_id);
+        if (seen) { if (Object.keys(seen.metrics).length) hookNumbers++; continue; }
+        const insights = await tolerant(async (ms) => parseInsights(await g.get(`${h.media_id}/insights`, { metric: ms.join(",") })), MEDIA_METRICS.REELS);
+        if (Object.keys(insights).length) hookNumbers++;
+        rows.push({ media_id: h.media_id, account_id: acc.id, day, kind: TRIAL_KIND, permalink: h.permalink, caption: `[Hook ${h.label}] ${h.caption}`.slice(0, 300), posted_at: h.posted_at, metrics: insights });
+      }
+      if (hooks.length && !hookNumbers) note = "Instagram liefert für die Trial Reels (Hook B/C) noch keine Zahlen.";
       await deps.store.saveMediaDays(rows);
-      out.push({ account: acc.handle, status: "ok", media: rows.length, followers: metrics.followers_count });
+      out.push({ account: acc.handle, status: "ok", media: rows.length, followers: metrics.followers_count, ...(note ? { note } : {}) });
     } catch (err) {
       out.push({ account: acc.handle, status: "failed", error: err instanceof Error ? err.message : String(err) });
     }

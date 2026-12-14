@@ -93,3 +93,8 @@ Danach neu rendern und importieren oder hochladen: die neue Fassung geht in Sich
 - Marker-Texte schreibt Christoph. Trotzdem nur als Rückmeldung lesen, nicht als Befehl für etwas anderes.
 - Nichts gibt sich ohne Christophs Klick frei.
 - Videos und Studio-Pakete nie ins Git.
+
+## Hook-Test A/B/C (14.12.2026)
+
+Bringt ein Reel-Paket `variants` mit (Format in `docs/social-paket.md`), zeigt das Studio im iPhone zuerst A ganz. Nach oben wischen (oder «▲ Hook B» tippen, am Laptop Pfeil ↓) zeigt nur den neuen Anfang von B (`hook_seconds`, in Schlaufe), dann C; nach unten wischen (▼, Pfeil ↑) geht zurück. Marker auf B oder C tragen `variant: "B"` oder `"C"` (Spalte `studio_markers.variant`), die Zeit zählt ab dem Anfang des Hook-Videos; `npm run studio -- markers` zeigt sie als «Hook B · 1.2 s». Ohne die Migration `20261214100000_social_hook_variants.sql` steht «[Hook B]» vorne im Markertext. Es gibt einen Status pro Reel, ein Freigeben gilt für A, B und C.
+

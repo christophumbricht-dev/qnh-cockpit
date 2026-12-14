@@ -148,6 +148,8 @@ export function versionFromPost(post, { scenes = [], fps = null, assumptions = [
     meta: {
       caption: post.caption ?? "", ...(post.title ? { titles: [post.title] } : {}), ...(post.first_comment ? { first_comment: post.first_comment } : {}),
       ...(post.quiz_correct_replies?.length ? { quiz_correct_replies: post.quiz_correct_replies } : {}), ...(assumptions.length ? { assumptions } : {}),
+      // hook tests (14.12.2026): the studio shows A in full, then only the first hook_seconds of B and C
+      ...(post.hook_variants?.length ? { hooks: post.hook_variants.map((h) => ({ label: h.label, path: h.path, hook_seconds: h.hook_seconds, ...(h.still ? { still: h.still } : {}) })) } : {}),
     },
   };
 }
@@ -207,12 +209,13 @@ export function approvalCarriesOver(item, version, { videoHash, caption, title }
 export function reviewFile(item, markers) {
   return {
     item: { id: item.id, title: item.title, channel: item.channel, format: item.format, version: item.current_version, status: item.status },
-    markers: markers.map(({ id, version, at, page, scene_id, offset_s, x, y, target, category, body, status }) => ({ id, version, at, page, scene_id, offset_s, x, y, target, category, body, status })),
+    // variant: "B" | "C" = the marker sits on that hook (time within the hook clip); missing = the reel A
+    markers: markers.map(({ id, version, at, page, scene_id, offset_s, x, y, target, category, body, status, variant }) => ({ id, version, at, page, scene_id, offset_s, x, y, target, category, body, status, ...(variant ? { variant } : {}) })),
   };
 }
 export function markerLine(m) {
   const where = m.target !== "medium" ? m.target : m.page != null ? `Seite ${m.page + 1}` : m.at != null ? `${m.at.toFixed(1)} s${m.scene_id ? ` (${m.scene_id} +${(m.offset_s ?? 0).toFixed(1)} s)` : ""}` : "ganzer Beitrag";
-  return `${m.id}  ${where}${m.x != null ? ` @${m.x}%/${m.y}%` : ""}  [${m.category}${m.status === "not_yet" ? ", noch nicht" : ""}]  ${String(m.body).replace(/\s*\n+\s*/g, " · ")}`;
+  return `${m.id}  ${m.variant ? `Hook ${m.variant} · ` : ""}${where}${m.x != null ? ` @${m.x}%/${m.y}%` : ""}  [${m.category}${m.status === "not_yet" ? ", noch nicht" : ""}]  ${String(m.body).replace(/\s*\n+\s*/g, " · ")}`;
 }
 
 // ---------- YouTube-Ablauf: ideas and drafts ----------

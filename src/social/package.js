@@ -11,6 +11,10 @@ const typeOf = (name) => TYPES[base(name).split(".").pop().toLowerCase()];
 
 export class PackageError extends Error {}
 
+// hook tests: up to two extra starts of a reel, B then C; hook_seconds = how long the new start is
+export const HOOK_LABELS = ["B", "C"];
+export const HOOK_SECONDS = { min: 1, max: 15 };
+
 // What the imports take over from packages. Since 23.10.2026 Christoph wants no hand work after posting
 // («ich will meine Ruhe»): no to-do notes, no quiz/poll story pairs. Set to true to switch back on.
 export const IMPORT = {
@@ -137,8 +141,32 @@ export async function parsePackage(entries, accounts) {
   if (madeForKids && !/\/youtube$/.test(String(post.account ?? ""))) throw new PackageError("post.json: «made_for_kids» gibt es nur bei YouTube-Konten.");
   if (madeForKids && (String(post.first_comment ?? "").trim() || reply || quizAnswer.length)) throw new PackageError("post.json: Videos für Kinder haben auf YouTube keine Kommentare. «first_comment», Antwort und Quiz weglassen.");
 
+  // hook tests (14.12.2026): the same reel with other first seconds, B and C go out as Instagram trial reels
+  const variants = [];
+  if (post.variants != null) {
+    if (!Array.isArray(post.variants)) throw new PackageError("post.json: «variants» muss eine Liste sein.");
+    if (post.variants.length) {
+      if (post.kind !== "reel" || platform !== "instagram") throw new PackageError("post.json: «variants» (Hook B und C) gibt es nur bei Instagram-Reels.");
+      if (post.variants.length > HOOK_LABELS.length) throw new PackageError(`post.json: höchstens ${HOOK_LABELS.length} «variants» (B und C).`);
+    }
+    for (const [i, v] of post.variants.entries()) {
+      const label = String(v?.label ?? "").trim().toUpperCase();
+      if (label !== HOOK_LABELS[i]) throw new PackageError(`post.json: variants[${i + 1}] braucht «label»: «${HOOK_LABELS[i]}» (zuerst B, dann C).`);
+      const name = String(v?.file ?? "");
+      const f = entries.get(base(name));
+      if (!name || !f) throw new PackageError(`post.json: das Video «${name}» für Hook ${label} fehlt im Paket.`);
+      if (!/^video\//.test(typeOf(name) ?? "")) throw new PackageError(`post.json: Hook ${label} «${name}» muss ein MP4/MOV-Video sein.`);
+      if (names.some((n) => base(n) === base(name))) throw new PackageError(`post.json: Hook ${label} darf nicht dieselbe Datei wie das Reel A sein.`);
+      const secs = Number(v?.hook_seconds);
+      if (!Number.isFinite(secs) || secs < HOOK_SECONDS.min || secs > HOOK_SECONDS.max) throw new PackageError(`post.json: Hook ${label} braucht «hook_seconds» von ${HOOK_SECONDS.min} bis ${HOOK_SECONDS.max} (Länge des neuen Anfangs in Sekunden).`);
+      variants.push({ label, file: f.type ? f : new File([f], f.name, { type: typeOf(name) }), hook_seconds: Math.round(secs * 100) / 100 });
+    }
+    if (total + variants.reduce((s, v) => s + v.file.size, 0) > MAX_TOTAL) throw new PackageError("Die Dateien sind zusammen grösser als 200 MB.");
+  }
+
   const alt = Array.isArray(post.alt) ? post.alt.map(String) : names.map(() => String(post.alt ?? ""));
   return {
+    variants,
     account,
     kind: post.kind,
     title,

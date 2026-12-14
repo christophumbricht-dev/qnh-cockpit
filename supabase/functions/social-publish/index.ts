@@ -37,6 +37,7 @@ import { supabaseStore } from "./store.ts";
 import { followUpYoutube, preuploadYoutube } from "./youtube.ts";
 import { backfillAccountDays, collectStats } from "./stats.ts";
 import { collectSnapshots } from "./snapshots.ts";
+import { publishHooks } from "./hooks.ts";
 import { collectCompetitors } from "./competitors.ts";
 import { runOutreach, translateGerman } from "./outreach.ts";
 import { elevenlabsCredits } from "./elevenlabs.ts";
@@ -110,6 +111,14 @@ Deno.serve(async (req) => {
     if (op === "publish") {
       const postId = !fromCron && typeof body.post_id === "string" ? body.post_id : undefined;
       const results = await publishDue(deps, postId);
+      if (!postId) {
+        // hook tests: B and C as trial reels after A; a problem here must not hide the results above
+        try {
+          results.push(...(await publishHooks({ ...deps, store })).map((h) => ({ id: h.id, status: `hook-${h.label}-${h.status}`, ...(h.error ? { error: h.error } : {}) })));
+        } catch (err) {
+          console.error("social-publish hooks", err);
+        }
+      }
       if (!postId) results.push(...(await followUpYoutube({ store, fetch, now: deps.now, google, deadline: deps.deadline })));
       if (!postId) {
         // long YouTube videos of the next day go up privately ahead of time; a problem here must not hide the results above

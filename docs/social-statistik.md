@@ -45,3 +45,7 @@ Pro Konto zeigt die Statistik drei Verläufe, je einen pro Diagramm, mit Wert be
 - Instagram Geschenke: 500 Follower.
 
 Die Stunden und Shorts-Aufrufe holt `stats.ts` täglich aus YouTube Analytics (`watch_minutes_long_365d`, `shorts_views_90d`, nach Inhaltsart getrennt).
+
+## Hook-Tests A/B/C (seit 14.12.2026)
+
+Reels mit `variants` (siehe `docs/social-paket.md`) zeigen unter Social → Statistik eine Tabelle «Hook-Tests»: Views, Wischen in den ersten 3 Sekunden (`reels_skip_rate`) und Ø Wiedergabe für A und die Trial Reels B und C. Die Zahlen von B und C holt der tägliche Lauf über ihre Media-ID, auch wenn Instagram sie nicht in der Beitragsliste führt (Zeilen mit Art `TRIAL_REELS`). Liefert Instagram für Trial Reels keine Zahlen, steht das im Ergebnis des Laufs und in der Tabelle. `npm run social -- stats --json` gibt pro Konto `hook_tests` aus. Ein Gewinner steht erst fest, wenn jede Version mindestens 500 Aufrufe hat, sonst «noch zu wenig Aufrufe».

@@ -150,3 +150,38 @@ test("YouTube package «made_for_kids»: only on YouTube, true/false, no comment
   await assert.rejects(parsePackage(files({ ...yt, first_comment: "Hallo" }), accounts), /keine Kommentare/);
   await assert.rejects(parsePackage(entries({ ...POST, made_for_kids: true }), ACCOUNTS), /nur bei YouTube/);
 });
+
+// ---------- hook tests B/C (14.12.2026) ----------
+const REEL = { account: "leesidelab/instagram", kind: "reel", caption: "Carb ice at +15 °C?", media: ["reel.mp4"] };
+const LEESIDE = [...ACCOUNTS, { id: "acc-li", app_id: "leesidelab", platform: "instagram", handle: "leesidelab" }, { id: "acc-ly", app_id: "leesidelab", platform: "youtube", handle: "zeitkacheln" }];
+const vid = (name) => [name, new File([new Uint8Array(20)], name, { type: "video/mp4" })];
+const reelEntries = (post) => new Map([
+  ["post.json", new File([JSON.stringify(post)], "post.json", { type: "application/json" })], vid("reel.mp4"), vid("hook-b.mp4"), vid("hook-c.mp4"),
+]);
+
+test("variants: B and C with their file and hook length", async () => {
+  const p = await parsePackage(reelEntries({ ...REEL, variants: [{ label: "B", file: "hook-b.mp4", hook_seconds: 3.5 }, { label: "c", file: "hook-c.mp4", hook_seconds: "2.75" }] }), LEESIDE);
+  assert.deepEqual(p.variants.map((v) => [v.label, v.file.name, v.hook_seconds]), [["B", "hook-b.mp4", 3.5], ["C", "hook-c.mp4", 2.75]]);
+  assert.equal(p.files.length, 1, "the hooks are not part of the reel's media");
+});
+
+test("a package without variants is unchanged", async () => {
+  const p = await parsePackage(reelEntries(REEL), LEESIDE);
+  assert.deepEqual(p.variants, []);
+  const q = await parsePackage(reelEntries({ ...REEL, variants: [] }), LEESIDE);
+  assert.deepEqual(q.variants, []);
+});
+
+test("variants: clear German errors", async () => {
+  const bad = (variants, over = {}) => parsePackage(reelEntries({ ...REEL, ...over, variants }), LEESIDE);
+  await assert.rejects(bad({ label: "B" }), /Liste/);
+  await assert.rejects(bad([{ label: "C", file: "hook-c.mp4", hook_seconds: 3 }]), /zuerst B/);
+  await assert.rejects(bad([{ label: "B", file: "missing.mp4", hook_seconds: 3 }]), /missing\.mp4.*fehlt/);
+  await assert.rejects(bad([{ label: "B", file: "hook-b.mp4" }]), /hook_seconds/);
+  await assert.rejects(bad([{ label: "B", file: "hook-b.mp4", hook_seconds: 40 }]), /hook_seconds/);
+  await assert.rejects(bad([{ label: "B", file: "reel.mp4", hook_seconds: 3 }]), /dieselbe Datei/);
+  const three = [{ label: "B", file: "hook-b.mp4", hook_seconds: 3 }, { label: "C", file: "hook-c.mp4", hook_seconds: 3 }, { label: "D", file: "hook-c.mp4", hook_seconds: 3 }];
+  await assert.rejects(bad(three), /höchstens 2/);
+  await assert.rejects(bad([{ label: "B", file: "hook-b.mp4", hook_seconds: 3 }], { account: "leesidelab/youtube" }), /nur bei Instagram-Reels/);
+  await assert.rejects(bad([{ label: "B", file: "hook-b.mp4", hook_seconds: 3 }], { kind: "story" }), /nur bei Instagram-Reels/);
+});

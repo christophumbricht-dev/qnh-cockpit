@@ -78,12 +78,18 @@ export async function mediaUrl(source) {
 // carousel pages / pictures → URLs
 export const pageUrls = (source) => (source?.pages ?? []).map((p) => (DEMO ? demo.url({ path: p }) : socialUrl(p)));
 
-const MARKER_FIELDS = ["item_id", "version", "at", "page", "scene_id", "offset_s", "x", "y", "target", "category", "body", "status"];
+const MARKER_FIELDS = ["item_id", "version", "at", "page", "scene_id", "offset_s", "x", "y", "target", "category", "body", "status", "variant"];
 export async function saveMarker(m) {
   if (DEMO) return demo.saveMarker(m);
-  const row = Object.fromEntries(MARKER_FIELDS.filter((k) => k in m).map((k) => [k, m[k]]));
-  return m.id ? must(await sb().from("studio_markers").update(row).eq("id", m.id).select().single())
-    : must(await sb().from("studio_markers").insert(row).select().single());
+  const row = Object.fromEntries(MARKER_FIELDS.filter((k) => k in m && (k !== "variant" || m.variant)).map((k) => [k, m[k]]));
+  const write = (r) => (m.id ? sb().from("studio_markers").update(r).eq("id", m.id).select().single() : sb().from("studio_markers").insert(r).select().single());
+  const res = await write(row);
+  // a marker on Hook B/C before the migration 20261214100000_social_hook_variants.sql: the hook goes into the text
+  if (res.error && row.variant && /variant/i.test(res.error.message)) {
+    const { variant, ...rest } = row;
+    return must(await write({ ...rest, body: String(rest.body ?? "").startsWith(`[Hook ${variant}]`) ? rest.body : `[Hook ${variant}] ${rest.body ?? ""}` }));
+  }
+  return must(res);
 }
 export async function deleteMarker(id) {
   if (DEMO) return demo.deleteMarker(id);

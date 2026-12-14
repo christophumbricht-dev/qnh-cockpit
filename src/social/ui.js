@@ -5,6 +5,7 @@ import * as data from "./data.js";
 import { NO_TOPIC, guessTopic, topicOf } from "./topics.js";
 import { KINDS, LIMITS, REPLY_HOURS, YOUTUBE, aspectLabel, charCount, countHashtags, formatZurich, formatZurichDate, hoursLabel, isPlaceholder, isStudioVideo, parseTagList, quizList, replyHours, utcToZurichLocal, utf8Bytes, validatePost, youtubeIsLong, zurichToUtc } from "./validate.js";
 import { IMPORT, isQuizStory, readPackage } from "./package.js";
+import { HOOK_MIN_VIEWS, HOOK_STATUS, hookMediaIds, hookTests } from "./hooks.js";
 import { chartSvg } from "../charts.js";
 import { curvesCard, reelCurves } from "./snapshots.js";
 import { GOALS, GOAL_LABEL, costPer, costPerMonth, dailyGain, daySeries, forecast, metric, stageProgress } from "./growth.js";
@@ -312,7 +313,8 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       const last = series.at(-1)?.metrics ?? {}, first = series[0]?.metrics ?? {};
       const sum = (k) => series.reduce((s, d) => s + (Number(d.metrics[k]) || 0), 0);
       const latest = new Map();
-      for (const m of mediaDays.filter((x) => x.account_id === acc.id)) latest.set(m.media_id, withReelValues(m));
+      const hookIds = hookMediaIds(posts());   // trial reels B/C: shown in the hook table, not as posts of their own
+      for (const m of mediaDays.filter((x) => x.account_id === acc.id && !hookIds.has(x.media_id))) latest.set(m.media_id, withReelValues(m));
       const since = new Date(Date.now() - st.statsDays * 864e5).toISOString();
       const media = [...latest.values()].filter((m) => !m.posted_at || m.posted_at >= since)
         .sort((a, b) => (Number(b.metrics[st.statsSort]) || 0) - (Number(a.metrics[st.statsSort]) || 0));
@@ -336,11 +338,27 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
         ${acc.platform === "instagram" ? curvesCard(reelCurves(snapshots.filter((x) => x.account_id === acc.id)), { formatDate: (iso) => (iso ? formatZurich(iso) : "") }) : ""}
         ${moneyHtml(acc, series, delta)}
         ${goalHtml(acc, last, series, media, delta)}
+        ${hookHtml(acc, mediaDays)}
         ${media.length ? `<div class="stats-table-wrap"><table class="stats-table"><thead><tr><th>Beitrag</th>${(acc.platform === "youtube" ? YT_STAT_COLS : STAT_COLS).map(([k, l]) => `<th><button class="link${st.statsSort === k ? " on" : ""}" data-action="soc-stats-sort" data-value="${k}">${l}${st.statsSort === k ? " ▾" : ""}</button></th>`).join("")}</tr></thead>
           <tbody>${media.map((m) => `<tr><td><a href="${esc(m.permalink ?? "#")}" target="_blank" rel="noopener">${esc(m.caption.split("\n")[0].slice(0, 60) || "(ohne Text)")}</a><br><span class="muted small">${esc(KIND_LABEL[m.kind] ?? m.kind)} · ${m.posted_at ? esc(formatZurichDate(m.posted_at)) : ""}</span></td>${(acc.platform === "youtube" ? YT_STAT_COLS : STAT_COLS).map(([k]) => `<td>${statCell(k, m.metrics[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="muted">Keine Beiträge in diesem Zeitraum.</p>`}
       </section>`;
     }).join("");
     return `${head}${blocks}<p class="hint">Zahlen von Instagram und YouTube, einmal täglich abgeholt (Instagram: Verzögerung bis 48 h). Nach einer Spalte sortieren: Spaltentitel antippen.</p>`;
+  }
+
+  // hook tests A/B/C per reel (src/social/hooks.js): views, skip rate in the first 3 s, average watch time
+  function hookHtml(acc, mediaDays) {
+    if (acc.platform !== "instagram") return "";
+    const tests = hookTests(posts().filter((p) => p.account_id === acc.id && p.status === "published"), mediaDays);
+    if (!tests.length) return "";
+    const cell = (v, unit = "") => (v == null ? "–" : `${num(Math.round(v * 10) / 10)}${unit}`);
+    return `<h4 class="stats-sub">Hook-Tests</h4>${tests.map((t) => `<div class="hook-test">
+      <p class="small"><b>${esc(t.caption || "(ohne Text)")}</b>${t.published_at ? ` <span class="muted">${esc(formatZurichDate(t.published_at))}</span>` : ""}</p>
+      <div class="stats-table-wrap"><table class="stats-table"><thead><tr><th>Version</th><th>Views</th><th>Wischen in 3 s</th><th>Ø Wiedergabe</th><th>Stand</th></tr></thead>
+        <tbody>${t.rows.map((r) => `<tr${t.winner === r.label ? ' class="hook-win"' : ""}><td>${r.label === "A" ? "A (alle)" : `Hook ${r.label} (Trial)`}${t.winner === r.label ? " ✓" : ""}</td><td>${cell(r.views)}</td><td>${cell(r.skip_rate, " %")}</td><td>${cell(r.avg_watch_s, " s")}</td>
+          <td class="small">${r.label === "A" ? "" : esc(HOOK_STATUS[r.status] ?? "wartet")}${r.error ? `<br><span class="${r.status === "failed" ? "error" : "muted"}">${esc(r.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
+      <p class="small ${t.winner ? "" : "muted"}">${esc(t.verdict)}</p></div>`).join("")}
+      <p class="muted small">A sehen alle, B und C nur Nicht-Follower (Trial Reels, nie automatisch geteilt). Ein Gewinner steht erst fest, wenn jede Version ${HOOK_MIN_VIEWS} Aufrufe hat.</p>`;
   }
 
   // ---------- Statistik: charts, cost per viewer, way to monetisation (growth.js) ----------
@@ -586,12 +604,26 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
         <p class="text">${esc(firstLines(p.caption, 2) || (p.kind === "story" ? "(Story ohne Text)" : "(kein Text)"))}</p>
         ${replyHtml(p)}
         ${quizHtml(p)}
+        ${hookLine(p)}
         ${twinHtml(twinOf(p))}
         ${todoBox(p.todo, PLATFORM[a?.platform] ?? "Instagram", p.id)}
         ${p.last_error ? `<p class="${noteClass(p)} small">${esc(noteText(p))}</p>` : ""}
         <div class="actions">${actions.join("")}</div>
       </div>
     </article>`;
+  }
+
+  // hook tests B/C: what is planned, and after A per hook online / still running / the error from Instagram
+  function hookLine(p) {
+    const hv = p.hook_variants ?? [];
+    if (!hv.length) return "";
+    if (p.status !== "published") return `<p class="small muted">Hook-Test: ${hv.map((h) => `${esc(h.label)} (${esc(String(h.hook_seconds))} s)`).join(", ")} gehen nach A als Trial Reels raus.</p>`;
+    return hv.map((h) => {
+      const r = p.hook_results?.[h.label];
+      if (r?.status === "published") return `<p class="small soc-reply ok">Hook ${esc(h.label)} als Trial Reel online${r.permalink ? ` · <a href="${esc(r.permalink)}" target="_blank" rel="noopener">ansehen</a>` : ""}</p>`;
+      if (r?.status === "failed") return `<p class="small error">Hook ${esc(h.label)} nicht veröffentlicht: ${esc(r.error ?? "unbekannter Fehler")}</p>`;
+      return `<p class="small muted">Hook ${esc(h.label)} wird als Trial Reel veröffentlicht …${r?.error ? ` ${esc(r.error)}` : ""}</p>`;
+    }).join("");
   }
 
   // ---------- answer below our own first comment (sent by the server hours after publishing) ----------
@@ -1442,7 +1474,8 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
         cover: pkg.cover ? await probe(pkg.cover) : null, source: "package", dirty: false, busy: false, preview: 0,
       };
       await persist(ed); // saved as a draft – a package is never approved
-      toast(`Paket importiert: Entwurf für ${accountLabel(pkg.account)}`);
+      // hook tests B/C come only through the automatic import (npm run social -- import), not by hand here
+      toast(`Paket importiert: Entwurf für ${accountLabel(pkg.account)}${pkg.variants?.length ? ". Hook B und C kommen nur über den automatischen Import mit." : ""}`);
       await load(true);
       openEditor(posts().find((p) => p.id === ed.id) ?? null);
     } catch (err) {

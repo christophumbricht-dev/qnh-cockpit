@@ -3,6 +3,7 @@
 // --backfill asks social-publish for the missing Instagram account days of the last 30 days (op stats-backfill).
 // --refresh first asks social-publish to fetch today's numbers (otherwise the daily job at ~06:23 does it).
 import { fail } from "./qnh-session.mjs";
+import { HOOK_STATUS, hookMediaIds, hookTests } from "../src/social/hooks.js";
 
 const COLS = [["views", "Views"], ["reach", "Reichw."], ["likes", "Likes"], ["comments", "Komm."], ["saved", "Gesp."], ["shares", "Geteilt"], ["follows", "Follows"]];
 const pad = (s, n) => String(s).padEnd(n).slice(0, n);
@@ -59,6 +60,11 @@ export async function stats(sb, a) {
     all(() => sb.from("social_media_snapshots").select("media_id, slot_h, age_min, metrics").in("account_id", ids).gte("posted_at", since).order("media_id").order("slot_h")),
   ]);
   const curve = (id) => (snaps ?? []).filter((x) => x.media_id === id).map((x) => ({ h: x.slot_h, age_min: x.age_min, ...x.metrics }));
+  // hook tests A/B/C (column from migration 20261214100000_social_hook_variants.sql; missing → no hook tests)
+  const hookRows = await sb.from("social_posts").select("id, account_id, status, caption, published_at, remote_media_id, hook_variants, hook_results")
+    .not("hook_variants", "is", null).in("account_id", ids).gte("scheduled_at", since);
+  const hookPosts = hookRows.error ? [] : hookRows.data;
+  const hookIds = hookMediaIds(hookPosts);
   if (e2 || e3) fail(/does not exist|could not find/i.test((e2 ?? e3).message) ? "Statistik-Tabellen fehlen – Migration 20261019120000_social_stats.sql einspielen." : (e2 ?? e3).message);
 
   const out = chosen.map((acc) => {
@@ -70,6 +76,7 @@ export async function stats(sb, a) {
     const latest = new Map();
     for (const m of mediaDays.filter((x) => x.account_id === acc.id)) latest.set(m.media_id, m);
     const media = [...latest.values()]
+      .filter((m) => !hookIds.has(m.media_id))   // the trial reels B/C are listed under hook_tests
       .filter((m) => !m.posted_at || m.posted_at.slice(0, 10) >= since)
       .map((m) => ({ ...m, cockpit: posts?.some((p) => p.remote_media_id === m.media_id) ?? false }))
       .sort((x, y) => String(y.posted_at).localeCompare(String(x.posted_at)));
@@ -79,6 +86,8 @@ export async function stats(sb, a) {
       totals: { reach: sum("reach"), views: sum("views"), interactions: sum("total_interactions"), profile_links_taps: sum("profile_links_taps"), accounts_engaged_last_day: last.accounts_engaged ?? null },
       follower_series: series.map((d) => [d.day, d.metrics.followers_count ?? null]),
       media: media.map((m) => ({ media_id: m.media_id, posted_at: m.posted_at, kind: m.kind, permalink: m.permalink, caption: m.caption.split("\n")[0].slice(0, 80), via_cockpit: m.cockpit, as_of: m.day, metrics: m.metrics, snapshots: curve(m.media_id) })),
+      // per reel with hooks: A/B/C with views, 3-second skip rate (%), average watch time (s), winner or why not yet
+      hook_tests: hookTests(hookPosts.filter((p) => p.account_id === acc.id), mediaDays),
     };
   });
 
@@ -90,6 +99,11 @@ export async function stats(sb, a) {
     console.log(`  ${pad("Datum", 10)} ${pad("Art", 8)} ${COLS.map(([, l]) => pad(l, 7)).join(" ")}  Beitrag`);
     for (const m of r.media) {
       console.log(`  ${pad((m.posted_at ?? "").slice(0, 10), 10)} ${pad(m.kind, 8)} ${COLS.map(([k]) => pad(num(m.metrics[k]), 7)).join(" ")}  ${m.caption}${m.via_cockpit ? "" : " (nicht via Cockpit)"}`);
+    }
+    for (const t of r.hook_tests) {
+      console.log(`\n  Hook-Test: ${t.caption} (${(t.published_at ?? "").slice(0, 10) || "geplant"})`);
+      for (const h of t.rows) console.log(`    ${h.label}  Views ${pad(num(h.views), 7)} Wischer 3 s ${pad(h.skip_rate == null ? "–" : `${num(h.skip_rate)} %`, 7)} Ø ${h.avg_watch_s == null ? "–" : `${h.avg_watch_s} s`}  ${h.label === "A" ? "" : HOOK_STATUS[h.status] ?? h.status}${h.error ? ` · ${h.error}` : ""}`);
+      console.log(`    → ${t.verdict}`);
     }
   }
 }
