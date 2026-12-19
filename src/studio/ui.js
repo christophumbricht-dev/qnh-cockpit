@@ -61,8 +61,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     if (st().value !== undefined && !force) return;
     st().loading = true;
     try {
+      const before = st().value?.versions;
       st().value = await data.loadStudio();
+      if (st().value?.versions) st().value.versions = data.keepMeta(st().value.versions, before);
       st().error = null;
+      metaFailed.clear();
       buildIndex();
       // realtime: reload half a second after a change, but not for the echo of Christoph's own click (already reloaded)
       if (st().value && !unsubscribe) unsubscribe = data.subscribe((change) => {
@@ -106,6 +109,22 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       buildIndex();
     } catch { return load(true); }
     if (!document.activeElement?.closest?.(".st-form")) render();
+  }
+  // the opened post: its versions' whole meta (the list has only a part, see data.js lightVersion); once per load
+  const metaReady = (it) => versionsOf(it).every((v) => v.metaFull !== false);
+  const metaWait = new Map(), metaFailed = new Set();
+  function ensureMeta(it) {
+    if (!it || metaReady(it)) return Promise.resolve(true);
+    if (metaWait.has(it.id)) return metaWait.get(it.id);
+    const list = versionsOf(it);
+    const p = data.loadMeta(it.id).then((metas) => {
+      for (const v of list) { if (metas.has(v.id)) v.meta = metas.get(v.id); v.metaFull = true; }
+      metaFailed.delete(it.id);
+      return true;
+    }).catch((err) => { metaFailed.add(it.id); toast(errorText(err)); return false; })
+      .finally(() => { metaWait.delete(it.id); render(); });
+    metaWait.set(it.id, p);
+    return p;
   }
   const items = () => st().value?.items ?? [];
   const item = () => items().find((i) => i.id === st().itemId) ?? null;
@@ -375,6 +394,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   function itemView(it) {
     const s = st();
     const ver = current(it);
+    if (!metaReady(it)) {
+      if (!metaFailed.has(it.id)) queueMicrotask(() => ensureMeta(it));
+      return `<div class="st-head"><button class="link" data-action="st-close">‹ Übersicht</button></div>
+      <p class="${metaFailed.has(it.id) ? "error" : "muted loading"}">${metaFailed.has(it.id) ? "Die Fassung liess sich nicht laden. Seite neu laden." : "Lädt die Fassung …"}</p>`;
+    }
     queueMicrotask(() => ensureMedia(it));
     const ms = markersOf(it);
     const r = s.round;
@@ -879,7 +903,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "st-choose": {
         const it = item(), ver = it && current(it);
         if (!ver) return true;
-        try { await wrote(() => data.setVersionMeta(ver.id, { ...ver.meta, [el.dataset.kind]: Number(el.dataset.value) })); } catch (err) { toast(errorText(err)); }
+        if (ver.metaFull === false && !(await ensureMeta(it))) return true;   // never write back a partial meta
+        try { await wrote(() => (data.DEMO_MODE ? data.setVersionMeta(ver.id, { ...ver.meta, [el.dataset.kind]: Number(el.dataset.value) }) : data.setVersionMetaKey(ver.id, el.dataset.kind, Number(el.dataset.value)))); } catch (err) { toast(errorText(err)); }
         return true;
       }
       case "st-cancel": s.form = null; break;
@@ -959,6 +984,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   // studio remembers it with the content hash, and the import takes it over only if the content is unchanged
   async function approve(it) {
     if (!it) return;
+    if (!(await ensureMeta(it))) return;   // the chosen title / picture are in the whole meta
     const ver = current(it);
     const done = { status: "approved", approved_at: new Date().toISOString() };
     try {

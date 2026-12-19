@@ -149,3 +149,27 @@ export function chosenPatch(meta = {}) {
   const studioDraft = thumbs.some((t) => t?.social);
   return { ...(title ? { title } : {}), ...(studioDraft ? { cover_path: thumbs[meta.chosen_thumbnail ?? 0]?.social ?? null } : {}) };
 }
+
+// ---------- egress 19.12.2026: the studio list loads versions with only a part of meta (see data.js) ----------
+export const LIST_META = ["titles", "chosen_title", "thumbnails", "chosen_thumbnail", "hooks"];
+// a row of the light list → a version with a partial meta (a whole row passes unchanged)
+export function lightVersion(row) {
+  if (!LIST_META.some((k) => `m_${k}` in row)) return row;
+  const v = {}, meta = {};
+  for (const [k, x] of Object.entries(row)) {
+    if (k.startsWith("m_")) { if (x != null) meta[k.slice(2)] = x; } else v[k] = x;
+  }
+  return { ...v, meta, metaFull: false };
+}
+// after a reload: a version that was whole before keeps its big keys, the small list keys come fresh from the list
+// (so an open post is not shown «loading» again, and its video keeps playing)
+export function keepMeta(versions, before) {
+  const old = new Map((before ?? []).filter((v) => v.metaFull !== false).map((v) => [v.id, v]));
+  return versions.map((v) => {
+    const o = v.metaFull === false ? old.get(v.id) : null;
+    if (!o || o.hash !== v.hash) return v;
+    const meta = { ...o.meta };
+    for (const k of LIST_META) delete meta[k];
+    return { ...v, meta: { ...meta, ...v.meta }, metaFull: true };
+  });
+}

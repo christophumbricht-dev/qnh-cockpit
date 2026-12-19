@@ -5,7 +5,7 @@ import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import { mediaUrl as socialUrl } from "../social/data.js";
 import * as demo from "./demo.js";
-import { withFollowUp } from "./logic.js";
+import { LIST_META, keepMeta, lightVersion, withFollowUp } from "./logic.js";
 import { afterReview } from "./pipeline.js";
 
 const sb = () => client(QNH);
@@ -16,19 +16,36 @@ const swissToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zu
 
 // null = not set up yet (migration missing). One request: the items of the window (and those without a day) with
 // their versions and markers embedded, so the request never grows with a list of ids.
+// Egress (19.12.2026): studio_versions.meta is 2.8 of the 4 MB of a studio load, almost all of it Claude's assumptions,
+// captions and descriptions that only the opened post shows. The list loads the columns below and from meta only the
+// small keys the overview, the hooks and the R2 count need (metaFull false); the opened post gets its versions'
+// whole meta through loadMeta (ui.js ensureMeta) before it is shown, changed or approved.
+// A new column of studio_versions must be added to VERSION_COLS.
+const VERSION_COLS = ["id", "item_id", "version", "source", "scenes", "fps", "duration", "hash", "created_at"];
+const LIST_VERSION_COLS = [...VERSION_COLS, ...LIST_META.map((k) => `m_${k}:meta->${k}`)].join(",");
+// one key of a version's meta (Christoph's choice of title / picture): merged into the meta as it is in the database now
+export async function setVersionMetaKey(id, key, value) {
+  const row = must(await sb().from("studio_versions").select("meta").eq("id", id).single());
+  must(await sb().from("studio_versions").update({ meta: { ...(row.meta ?? {}), [key]: value } }).eq("id", id));
+}
+// the whole meta of all versions of one post → Map version id → meta
+export async function loadMeta(itemId) {
+  if (DEMO) return new Map();
+  const rows = must(await sb().from("studio_versions").select("id, meta").eq("item_id", itemId));
+  return new Map(rows.map((r) => [r.id, r.meta ?? {}]));
+}
 const windowStart = () => new Date(Date.parse(`${swissToday()}T12:00:00Z`) - LOAD_DAYS_BACK * 864e5).toISOString().slice(0, 10);
 export async function loadStudio() {
   if (DEMO) return demo.load();
   const from = windowStart();
-  const [r, runs] = await Promise.all([
-    sb().from("studio_items").select("*, studio_versions(*), studio_markers(*)")
-      .or(`day.gte.${from},day.is.null`).order("day", { ascending: true, nullsFirst: false }).limit(1000),
-    loadRuns(),
-  ]);
+  const query = (versionCols) => sb().from("studio_items").select(`*, studio_versions(${versionCols}), studio_markers(*)`)
+    .or(`day.gte.${from},day.is.null`).order("day", { ascending: true, nullsFirst: false }).limit(1000);
+  let [r, runs] = await Promise.all([query(LIST_VERSION_COLS), loadRuns()]);
   if (r.error && /does not exist|could not find/i.test(r.error.message)) return null;
+  if (r.error) r = await query("*");   // the light list was refused (e.g. a renamed column): the whole rows as before
   const rows = must(r);
   const versions = [], markers = [];
-  const items = rows.map(({ studio_versions: v = [], studio_markers: m = [], ...item }) => { versions.push(...v); markers.push(...m); return item; });
+  const items = rows.map(({ studio_versions: v = [], studio_markers: m = [], ...item }) => { versions.push(...v.map(lightVersion)); markers.push(...m); return item; });
   markers.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   return { items, versions, markers, ...runs };
 }
@@ -138,6 +155,8 @@ export async function setItem(id, patch) {
   if (DEMO) return demo.setItem(id, patch);
   must(await sb().from("studio_items").update(patch).eq("id", id));
 }
+export const DEMO_MODE = DEMO;
+export { keepMeta };
 // Christoph's choice of title / thumbnail (chosen_title, chosen_thumbnail) lives in the version's meta
 export async function setVersionMeta(id, meta) {
   if (DEMO) return demo.setVersionMeta(id, meta);
