@@ -190,7 +190,7 @@ export const COMMANDS = ["status", "import", "stats", "comments", "todo-clear", 
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
   // every command main() dispatches must be in COMMANDS (tests/social-cli.test.mjs): «speicher» was missing from 12.11. to 13.11.2026
-  if (!COMMANDS.includes(cmd)) fail("Befehle: status | import [ordner …] | stats [--app …] [--days 28] [--json] [--refresh] | comments [fetch|draft <id> \"…\"] | konkurrenz [--shorts] [--holen] | ig-analyse <name> [--json] [--out datei] | lektion "Titel" [--text] [--beleg] [--quelle] | lektion list | todo-clear [--dry] | platzhalter <app/plattform> <datum> <zeit> \"…\" | platzhalter list | playlists | speicher [--aufraeumen] [--tage 1]");
+  if (!COMMANDS.includes(cmd)) fail("Befehle: status | import [ordner …] | stats [--app …] [--days 28] [--json] [--refresh] | comments [fetch|draft <id> \"…\"] | konkurrenz [--shorts] [--holen] | ig-analyse <name> [--json] [--out datei] | lektion \"Titel\" [--text] [--beleg] [--quelle] | lektion list | todo-clear [--dry] | platzhalter <app/plattform> <datum> <zeit> \"…\" | platzhalter list | playlists | speicher [--aufraeumen] [--tage 1]");
   if (cmd === "playlists") return playlists(await signedIn(), process.argv[3], process.argv.includes("--dry"));
   if (cmd === "speicher") return storage(await signedIn(), args(process.argv.slice(3), ["aufraeumen"]));
   if (cmd === "platzhalter") return placeholder(await signedIn(), args(process.argv.slice(3)));
