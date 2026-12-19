@@ -50,7 +50,7 @@ export function supabaseStore(db: SupabaseClient): Store & StatsStore & Comments
     },
     // ---------- «Konkurrenz» (competitors.ts) ----------
     async competitors() {
-      return must(await db.from("competitor_channels").select("id, handle, channel_id, active").order("created_at"), "competitors") as Competitor[];
+      return must(await db.from("competitor_channels").select("id, handle, channel_id, active, platform").order("created_at"), "competitors") as Competitor[];
     },
     async ourYoutubeAccount() {
       const rows = must(await db.from("social_accounts").select("id, app_id").eq("platform", "youtube").eq("active", true), "youtube account") as Array<{ id: string; app_id: string }>;

@@ -6,7 +6,7 @@ import { accessToken, youtube, type GoogleConfig } from "./google.ts";
 
 type FetchFn = typeof fetch;
 
-export type Competitor = { id: string; handle: string; channel_id: string | null; active: boolean };
+export type Competitor = { id: string; handle: string; channel_id: string | null; active: boolean; platform?: string };
 export type CompetitorChannel = {
   channel_id: string; title: string; thumbnail_url: string | null; subscribers: number | null; videos: number | null; views: number | null;
 };
@@ -59,7 +59,7 @@ export function videoRow(v: Record<string, any>, competitorId: string): Competit
 }
 
 export async function collectCompetitors(deps: CompetitorDeps, only?: string): Promise<CompetitorResult[]> {
-  const list = (await deps.store.competitors()).filter((c) => c.active && (!only || c.id === only));
+  const list = (await deps.store.competitors()).filter((c) => c.platform !== "instagram" && c.active && (!only || c.id === only));
   if (!list.length) return [];
   if (!deps.google) throw new Error("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET fehlen");
   const acc = await deps.store.ourYoutubeAccount();

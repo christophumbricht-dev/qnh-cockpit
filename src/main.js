@@ -153,6 +153,7 @@ function route() {
     if (second === "kommentare") social.setMode("comments");
     else if (second === "bei-anderen") social.setMode("outreach");
     else if (second === "konkurrenz") social.setMode("competitors");
+    else if (second === "reel-labor") social.setMode("lab");
     else if (second === "wochenplan") { location.replace("#studio"); return; }   // the week plan is the Ablauf in the studio now
     else if (second === "themen") { S.social.filter = "all"; social.setMode("list"); }
     else S.social.filter = second && [...APPS, ...BRANDS].some((b) => b.id === second) ? second : "all"; // a channel from the sidebar, else all

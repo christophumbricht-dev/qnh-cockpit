@@ -20,6 +20,8 @@
 // POST { op: "outreach" }            «Bei anderen»: read posts of watched accounts/hashtags, ask Claude for comment
 //                                    suggestions (cron twice a day, or «Jetzt suchen»). Off in the cockpit = does nothing.
 //                                    Never posts, likes or follows anything.
+// POST { op: "ig-analyse", username, max? }  admin only: all public posts of one other Instagram account (Business
+//                                    Discovery with the «Bei anderen» token); read only, stores nothing (ig-analyse.ts)
 //
 // Allowed callers: pg_cron with header x-cron-secret = SOCIAL_CRON_SECRET, or a signed-in QNH admin
 // (cockpit; checked with is_qnh_admin()). verify_jwt is off in config.toml because cron has no JWT.
@@ -40,6 +42,7 @@ import { collectSnapshots } from "./snapshots.ts";
 import { publishHooks } from "./hooks.ts";
 import { collectCompetitors } from "./competitors.ts";
 import { runOutreach, translateGerman } from "./outreach.ts";
+import { analyseAccount, collectIgCompetitors } from "./ig-analyse.ts";
 import { elevenlabsCredits } from "./elevenlabs.ts";
 import { syncPlaylists } from "./playlists.ts";
 import { answerQuizzes, fetchComments, moderate, REDIRECTS_DEFAULT, replyTo, sendDueReplies, youtubeAuth, youtubeConnect, type ModerateAction } from "./comments.ts";
@@ -71,7 +74,7 @@ async function isAdmin(req: Request): Promise<boolean> {
 }
 
 // ops that act in Christoph's name: only from the cockpit, never from cron
-const ADMIN_ONLY = new Set(["reply", "moderate", "youtube-auth", "youtube-connect", "outreach-translate", "elevenlabs", "playlists"]);
+const ADMIN_ONLY = new Set(["reply", "moderate", "youtube-auth", "youtube-connect", "outreach-translate", "elevenlabs", "playlists", "ig-analyse"]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -149,11 +152,21 @@ Deno.serve(async (req) => {
       } catch (err) {
         console.error("social-publish competitors", err);
       }
+      try {
+        competitors = [...competitors, ...await collectIgCompetitors({ store, fetch, now: deps.now, deadline: deps.deadline ?? Date.now() + 100_000 })];
+      } catch (err) {
+        console.error("social-publish ig competitors", err);
+      }
       return json({ results, competitors });
     }
     if (op === "snapshots") return json({ results: await collectSnapshots({ store, fetch, now: deps.now }) });
     if (op === "stats-backfill") return json({ results: await backfillAccountDays({ store, fetch, now: deps.now, google }, Array.isArray(body.days) ? body.days.map(str) : []) });
-    if (op === "competitors") return json({ results: await collectCompetitors({ store, fetch, now: deps.now, google }, str(body.competitor_id) || undefined) });
+    if (op === "competitors") {
+      const only = str(body.competitor_id) || undefined;
+      const yt = await collectCompetitors({ store, fetch, now: deps.now, google }, only).catch((err) => [{ handle: "YouTube", status: "failed" as const, error: err instanceof Error ? err.message : String(err) }]);
+      const ig = await collectIgCompetitors({ store, fetch, now: deps.now, deadline: deps.deadline ?? Date.now() + 100_000 }, only);
+      return json({ results: [...yt, ...ig] });
+    }
     if (op === "comments") {
       const results = await fetchComments(cdeps);
       let quiz: unknown[] = [];
@@ -188,6 +201,10 @@ Deno.serve(async (req) => {
         if (row) await db.from("outreach_items").update({ cost_usd: Number(row.cost_usd) + t.cost }).eq("id", id);
       }
       return json({ text: t.text });
+    }
+    if (op === "ig-analyse") {
+      const max = Math.min(Math.max(Number(body.max) || 1000, 50), 2000);
+      return json(await analyseAccount({ store, fetch, deadline: deps.deadline ?? Date.now() + 100_000 }, str(body.username), max));
     }
     if (op === "outreach") {
       const appId = Deno.env.get("META_APP_ID") ?? "", appSecret = Deno.env.get("META_APP_SECRET") ?? "";

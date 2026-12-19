@@ -27,7 +27,8 @@ export function createCompetitors({ S, render, toast, errorText }) {
         <p class="note">Noch nicht eingerichtet: Migration <code>20261030100000_competitors.sql</code> einspielen und die Funktion <code>social-publish</code> neu veröffentlichen.</p>
         ${data.competitorsError ? `<p class="note small">Antwort der Datenbank: <code>${esc(data.competitorsError)}</code></p>` : ""}</section>`;
     }
-    const { channels, videos, days } = s.value;
+    const { videos, days } = s.value;
+    const channels = s.value.channels.filter((c) => (c.platform ?? "youtube") === "youtube");   // Instagram: Reel-Labor
     const names = new Map(channels.map((c) => [c.id, c.title || c.handle]));
     const last = channels.map((c) => c.last_checked_at).filter(Boolean).sort().at(-1);
     const top = standouts(videos, days, { shorts: s.kind === "short" });

@@ -10,6 +10,8 @@
 //   npm run social -- import --replace    also take over changed packages of approved/edited posts (asks Christoph first!)
 //   npm run social -- todo-clear [--dry]  empty the to-do notes of drafts/planned/failed posts (backup in pakete/)
 //   npm run social -- konkurrenz [--shorts] [--tage 60] [--json] [--holen]   what stands out at other YouTube channels (social-competitors.mjs)
+//   npm run social -- ig-analyse <name> [--json] [--out datei.json]   all public posts of another Instagram account, read only (social-ig-analyse.mjs)
+//   npm run social -- lektion "Titel" [--text …] [--beleg …] [--quelle …] | lektion list   Reel-Labor lessons (social-lessons.mjs)
 //   npm run social -- playlists <regeln.json> [--dry]   YouTube playlists from rules (social-playlists.mjs)
 //   npm run social -- speicher [--aufraeumen] [--tage 3]   what fills the file store; delete what is no longer needed (social-storage.mjs)
 //   npm run social -- platzhalter <app/plattform> <YYYY-MM-DD> <HH:MM> "Was kommt"   hold a day in the calendar (social-placeholder.mjs)
@@ -27,6 +29,8 @@ import { mb, prepareVideo } from "./social-video.mjs";
 import { comments } from "./social-comments.mjs";
 import { playlists } from "./social-playlists.mjs";
 import { competitors } from "./social-competitors.mjs";
+import { igAnalyse } from "./social-ig-analyse.mjs";
+import { lessons } from "./social-lessons.mjs";
 import { storage } from "./social-storage.mjs";
 import { studioFromImport } from "./studio.mjs";
 import { mediaWithR2 } from "./studio-lib.mjs";
@@ -181,17 +185,19 @@ async function todoClear(sb, a) {
   console.log(`\n${done} von ${rows.length} Notizen geleert. Sicherung: ${backup}`);
 }
 
-export const COMMANDS = ["status", "import", "stats", "comments", "todo-clear", "platzhalter", "konkurrenz", "playlists", "speicher"];
+export const COMMANDS = ["status", "import", "stats", "comments", "todo-clear", "platzhalter", "konkurrenz", "playlists", "speicher", "ig-analyse", "lektion"];
 
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
   // every command main() dispatches must be in COMMANDS (tests/social-cli.test.mjs): «speicher» was missing from 12.11. to 13.11.2026
-  if (!COMMANDS.includes(cmd)) fail("Befehle: status | import [ordner …] | stats [--app …] [--days 28] [--json] [--refresh] | comments [fetch|draft <id> \"…\"] | konkurrenz [--shorts] [--holen] | todo-clear [--dry] | platzhalter <app/plattform> <datum> <zeit> \"…\" | platzhalter list | playlists | speicher [--aufraeumen] [--tage 1]");
+  if (!COMMANDS.includes(cmd)) fail("Befehle: status | import [ordner …] | stats [--app …] [--days 28] [--json] [--refresh] | comments [fetch|draft <id> \"…\"] | konkurrenz [--shorts] [--holen] | ig-analyse <name> [--json] [--out datei] | lektion "Titel" [--text] [--beleg] [--quelle] | lektion list | todo-clear [--dry] | platzhalter <app/plattform> <datum> <zeit> \"…\" | platzhalter list | playlists | speicher [--aufraeumen] [--tage 1]");
   if (cmd === "playlists") return playlists(await signedIn(), process.argv[3], process.argv.includes("--dry"));
   if (cmd === "speicher") return storage(await signedIn(), args(process.argv.slice(3), ["aufraeumen"]));
   if (cmd === "platzhalter") return placeholder(await signedIn(), args(process.argv.slice(3)));
   if (cmd === "todo-clear") return todoClear(await signedIn(), args(process.argv.slice(3), ["dry"]));
   if (cmd === "stats") return stats(await signedIn(), args(process.argv.slice(3), ["json", "refresh"]));
+  if (cmd === "lektion") return lessons(await signedIn(), args(process.argv.slice(3)));
+  if (cmd === "ig-analyse") return igAnalyse(await signedIn(), args(process.argv.slice(3), ["json"]));
   if (cmd === "konkurrenz") return competitors(await signedIn(), args(process.argv.slice(3), ["json", "shorts", "holen"]));
   if (cmd === "comments") return comments(await signedIn(), args(process.argv.slice(3), ["json", "all", "clear"]));
   const a = args(rest, ["replace"]);

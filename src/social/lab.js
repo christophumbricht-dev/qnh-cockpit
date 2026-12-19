@@ -1,0 +1,97 @@
+// Social → «Reel-Labor» (Christoph 19.12.2026: «alles analysieren und unsere Reels stetig verbessern, Ziel 1 Million
+// Viewer pro Reel»). Pure, tested in tests/social-lab.test.mjs. Our own Instagram reels (social_media_stats), the
+// watched Instagram accounts (competitor_* with platform instagram) and the lessons (reel_lessons).
+import { median } from "./competitors.js";
+
+export const GOAL = 1_000_000;
+export const STEPS = [10_000, 100_000, 300_000, 1_000_000];
+const DAY = 864e5;
+const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+const per1000 = (x, views) => (x == null || !views ? null : (x / views) * 1000);
+
+// rows of social_media_stats (several days per reel) → one reel each with its latest numbers
+export function ourReels(rows, now = new Date()) {
+  const latest = new Map();
+  for (const r of rows ?? []) {
+    if (r.kind && r.kind !== "REELS") continue;
+    const had = latest.get(r.media_id);
+    if (!had || r.day > had.day) latest.set(r.media_id, r);
+  }
+  return [...latest.values()].map((r) => {
+    const m = r.metrics ?? {};
+    const views = num(m.views);
+    const age = Math.max(0, (new Date(now).getTime() - new Date(r.posted_at).getTime()) / DAY);
+    return {
+      media_id: r.media_id, permalink: r.permalink, caption: r.caption ?? "", posted_at: r.posted_at, age,
+      views, shares: num(m.shares), saved: num(m.saved), likes: num(m.likes), comments: num(m.comments),
+      skip: num(m.reels_skip_rate), watch: m.ig_reels_avg_watch_time != null ? num(m.ig_reels_avg_watch_time) / 1000 : null,
+      sharesK: per1000(num(m.shares), views), savedK: per1000(num(m.saved), views),
+    };
+  }).filter((r) => r.views != null).sort((a, b) => b.views - a.views);
+}
+
+// how far from the goal: best reel, the usual reel (median, only reels older than 3 days) and the steps reached
+export function goalSummary(reels) {
+  const ripe = reels.filter((r) => r.age >= 3);
+  const best = reels[0] ?? null;
+  return {
+    count: ripe.length,
+    best,
+    median: median(ripe.map((r) => r.views)),
+    steps: STEPS.map((s) => ({ at: s, reels: reels.filter((r) => r.views >= s).length })),
+    share: best ? Math.min(1, best.views / GOAL) : 0,
+  };
+}
+
+// what the best quarter does differently from the weakest quarter (reels older than 3 days, at least 8 of them)
+export function bestVsWeak(reels) {
+  const ripe = reels.filter((r) => r.age >= 3).sort((a, b) => b.views - a.views);
+  if (ripe.length < 8) return null;
+  const q = Math.max(2, Math.floor(ripe.length / 4));
+  const top = ripe.slice(0, q), low = ripe.slice(-q);
+  const avg = (list, k) => median(list.map((r) => r[k]).filter((x) => x != null));
+  const keys = [
+    ["views", "Aufrufe", "mehr"], ["skip", "Wegwisch-Rate in %", "weniger"], ["watch", "Ø Wiedergabe in s", "mehr"],
+    ["sharesK", "Geteilt pro 1000 Aufrufe", "mehr"], ["savedK", "Gespeichert pro 1000 Aufrufe", "mehr"],
+  ];
+  return { size: q, rows: keys.map(([k, label, better]) => ({ key: k, label, better, top: avg(top, k), low: avg(low, k) })) };
+}
+
+// latest likes and comments of each Instagram post of the watched accounts
+export function latestLikes(days) {
+  const out = new Map();
+  for (const d of days ?? []) {
+    if (d.likes == null) continue;
+    const had = out.get(d.video_id);
+    if (!had || d.day > had.day) out.set(d.video_id, d);
+  }
+  return out;
+}
+
+// the Instagram reels that stand out: more likes than usual on their account (median of its reels), last `withinDays`
+export function igStandouts(channels, videos, days, { now = new Date(), withinDays = 60, minFactor = 2, limit = 12 } = {}) {
+  const ig = new Set((channels ?? []).filter((c) => c.platform === "instagram").map((c) => c.id));
+  const likes = latestLikes(days);
+  const rows = (videos ?? []).filter((v) => ig.has(v.competitor_id) && v.published_at && likes.has(v.video_id)).map((v) => {
+    const d = likes.get(v.video_id);
+    return { ...v, likes: d.likes, comments: d.comments, age: (new Date(now).getTime() - new Date(v.published_at).getTime()) / DAY };
+  });
+  const usual = new Map();
+  for (const r of rows) (usual.get(r.competitor_id) ?? usual.set(r.competitor_id, []).get(r.competitor_id)).push(r.likes);
+  return rows.map((r) => {
+    const list = usual.get(r.competitor_id);
+    const m = list.length >= 5 ? median(list) : null;
+    return { ...r, factor: m ? r.likes / m : null };
+  }).filter((r) => r.age >= 2 && r.age <= withinDays && r.factor != null && r.factor >= minFactor)
+    .sort((a, b) => b.likes - a.likes).slice(0, limit);
+}
+
+// «@name», «instagram.com/name/», «name» → «@name» (lower case, what the database allows), else null
+export function parseIgHandle(input) {
+  const t = String(input ?? "").trim().toLowerCase();
+  const m = /instagram\.com\/([a-z0-9._]{1,30})/.exec(t) ?? /^@?([a-z0-9._]{1,30})$/.exec(t);
+  return m ? `@${m[1]}` : null;
+}
+
+export const LESSON_STATUS = { neu: "Neu", im_test: "Im Test", bestaetigt: "Bestätigt", verworfen: "Verworfen" };
+export const LESSON_SOURCE = { eigene: "Unsere Zahlen", konkurrenz: "Andere Kanäle", christoph: "Christoph", test: "Test" };

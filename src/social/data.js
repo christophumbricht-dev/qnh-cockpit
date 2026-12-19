@@ -303,7 +303,7 @@ export function subscribe(onChange) {
 // ---------- «Konkurrenz»: YouTube channels of other creators (migration 20261030100000_competitors.sql) ----------
 // loaded only when the tab is opened; null = not set up yet (migration missing), competitorsError keeps the answer
 export let competitorsError = null;
-const COMP_COLS = "id, handle, note, active, channel_id, title, thumbnail_url, subscribers, videos, views, last_checked_at, last_error, created_at";
+const COMP_COLS = "id, platform, handle, note, active, channel_id, title, thumbnail_url, subscribers, videos, views, last_checked_at, last_error, created_at";
 const VIDEO_COLS = "video_id, competitor_id, title, published_at, duration_s, is_short, thumbnail_url";
 export async function loadCompetitors() {
   if (DEMO) return demo.competitors();
@@ -324,9 +324,46 @@ export async function loadCompetitors() {
   }
   return { channels: channels.data, videos: videos.data, days };
 }
-export async function addCompetitor(handle, note = "") {
+export async function addCompetitor(handle, note = "", platform = "youtube") {
   if (DEMO) return demo.addCompetitor(handle, note);
-  must(await sb().from("competitor_channels").insert({ handle, note }), "competitor");
+  must(await sb().from("competitor_channels").insert(platform === "youtube" ? { handle, note } : { handle, note, platform }), "competitor");
+}
+
+// ---------- «Reel-Labor» (migration 20261219100000_reel_lab.sql) ----------
+// null = not set up yet; labError keeps the answer of the database
+export let labError = null;
+export async function loadLab() {
+  if (DEMO) return { reels: [], channels: [], videos: [], days: [], lessons: [] };
+  const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);   // the latest numbers of every reel
+  const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle(), "account");
+  const [channels, lessons] = await Promise.all([
+    sb().from("competitor_channels").select(COMP_COLS).eq("platform", "instagram").order("created_at"),
+    sb().from("reel_lessons").select("id, created_at, source, title, body, evidence, status").order("created_at", { ascending: false }).limit(200),
+  ]);
+  const err = channels.error ?? lessons.error;
+  labError = err ? [err.code, err.message].filter(Boolean).join(": ") : null;
+  if (err) return null;
+  const ids = channels.data.map((c) => c.id);
+  const videos = ids.length ? must(await sb().from("competitor_videos").select("video_id, competitor_id, title, published_at, is_short, permalink").in("competitor_id", ids).order("published_at", { ascending: false }).limit(1000), "competitor videos") : [];
+  const days = [], reels = [];
+  const vids = videos.map((v) => v.video_id);
+  for (let i = 0; i < vids.length; i += 150) {   // only the Instagram posts, a few ids per request (URL length)
+    days.push(...must(await sb().from("competitor_video_days").select("video_id, day, likes, comments").in("video_id", vids.slice(i, i + 150)).gte("day", since), "competitor days"));
+  }
+  for (let from = 0; acc && from < 10000; from += 1000) {
+    const page = must(await sb().from("social_media_stats").select("media_id, day, kind, permalink, caption, posted_at, metrics").eq("account_id", acc.id).gte("day", since).order("day").order("media_id").range(from, from + 999), "stats");
+    reels.push(...page);
+    if (page.length < 1000) break;
+  }
+  return { reels, channels: channels.data, videos, days, lessons: lessons.data };
+}
+export async function setLessonStatus(id, status) {
+  if (DEMO) return;
+  must(await sb().from("reel_lessons").update({ status, updated_at: new Date().toISOString() }).eq("id", id), "lesson");
+}
+export async function addLesson(lesson) {
+  if (DEMO) return;
+  must(await sb().from("reel_lessons").insert(lesson), "lesson");
 }
 export async function removeCompetitor(id) {
   if (DEMO) return demo.removeCompetitor(id);
