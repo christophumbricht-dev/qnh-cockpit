@@ -3,6 +3,7 @@
 // Sichtung 2: the new version with Claude's notes, ok / noch nicht per marker, «Freigeben» = the Social approval.
 // The <video> element lives outside the re-rendered HTML and is put back into its slot after every render, so
 // playback is not interrupted; time and playhead are updated directly, not by re-rendering.
+import { quietReload } from "../refresh.js";
 import { esc } from "../format.js";
 import * as data from "./data.js";
 import { canShareFiles, downloadFiles, fetchFile, fileName, sizeText } from "./save.js";
@@ -25,7 +26,11 @@ const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7)
 export function createStudio({ S, render, toast, errorText, approvePost, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
   S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", weekStart: null, local: {}, urls: {}, mediaFor: null, save: null, hook: null };
   const st = () => S.studio;
-  let unsubscribe = null, reloadTimer, again = false, ownWriteAt = 0, busy = false;
+  let unsubscribe = null, again = false, ownWriteAt = 0, busy = false;
+  // realtime from elsewhere: one reload per 2 s, none while the page is hidden (egress 19.12.2026)
+  const remoteAll = quietReload(() => load(true));
+  const remoteMarkers = quietReload(() => loadPart("markers"));
+  const remoteRuns = quietReload(() => loadPart("runs"));
   // per load: versions by item (sorted), open marker counts by item, R2 usage
   let index = { versions: new Map(), open: new Map(), r2: { bytes: 0, files: 0 } };
   const video = document.createElement("video");
@@ -60,7 +65,11 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       st().error = null;
       buildIndex();
       // realtime: reload half a second after a change, but not for the echo of Christoph's own click (already reloaded)
-      if (st().value && !unsubscribe) unsubscribe = data.subscribe(() => { if (Date.now() - ownWriteAt < 2500) return; clearTimeout(reloadTimer); reloadTimer = setTimeout(() => load(true), 500); });
+      if (st().value && !unsubscribe) unsubscribe = data.subscribe((change) => {
+        if (Date.now() - ownWriteAt < 2500) return;
+        const table = change?.table;
+        (table === "studio_markers" ? remoteMarkers : table === "studio_jobs" || table === "studio_requests" ? remoteRuns : remoteAll)();
+      });
     } catch (err) { st().error = err; }
     st().loading = false;
     if (again) { again = false; return load(true); }
@@ -74,12 +83,29 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     for (const m of v?.markers ?? []) if (m.status === "draft" || m.status === "open" || m.status === "not_yet") open.set(m.item_id, (open.get(m.item_id) ?? 0) + 1);
     index = { versions, open, r2: r2Usage(v?.versions) };
   }
-  // a write by Christoph, then a fresh load (the realtime echo of it is skipped)
-  async function wrote(fn) {
+  // a write by Christoph, then a fresh load (the realtime echo of it is skipped). part: "markers" | "runs" reloads only
+  // that part (egress 19.12.2026: a whole load is about 4 MB, the markers about 80 KB)
+  async function wrote(fn, part = null) {
     ownWriteAt = Date.now();
     await fn();
     ownWriteAt = Date.now();
-    await load(true);
+    await (part ? loadPart(part) : load(true));
+  }
+  // only the markers or only the runs/questions; falls back to a whole load (also when the page has no data yet)
+  async function loadPart(part) {
+    if (!st().value || st().loading) return load(true);
+    try {
+      if (part === "markers") {
+        const markers = await data.loadMarkers();
+        if (!markers) return load(true);
+        st().value = { ...st().value, markers };
+      } else {
+        const runs = await data.loadRuns();
+        st().value = { ...st().value, ...runs };
+      }
+      buildIndex();
+    } catch { return load(true); }
+    if (!document.activeElement?.closest?.(".st-form")) render();
   }
   const items = () => st().value?.items ?? [];
   const item = () => items().find((i) => i.id === st().itemId) ?? null;
@@ -860,10 +886,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "st-edit": { const m = (s.value?.markers ?? []).find((x) => x.id === id); if (m) s.form = { ...m }; break; }
       case "st-del":
         if (!confirm("Diesen Marker löschen?")) return true;
-        try { await wrote(() => data.deleteMarker(id)); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.deleteMarker(id), "markers"); } catch (err) { toast(errorText(err)); }
         return true;
       case "st-judge":
-        try { await wrote(() => data.judgeMarker(id, el.dataset.value)); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.judgeMarker(id, el.dataset.value), "markers"); } catch (err) { toast(errorText(err)); }
         // «noch nicht»: right away a field for what is still wrong (Christoph 29.10.2026)
         if (el.dataset.value === "not_yet") { s.followUp = id; s.followText = ""; } else if (s.followUp === id) s.followUp = null;
         render();
@@ -894,13 +920,13 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         if (note === null) return true;
         try {
           let ok;
-          await wrote(async () => { ok = await data.startRun(note.trim()); });
+          await wrote(async () => { ok = await data.startRun(note.trim()); }, "runs");
           toast(ok ? "Claude startet in den nächsten 5 Minuten am Gaming-PC." : "Es wartet schon ein Lauf.");
         } catch (err) { toast(errorText(err)); }
         return true;
       }
       case "st-req":
-        try { await wrote(() => data.answerRequest(id, el.dataset.value)); toast(el.dataset.value === "approved" ? "Ok. Claude vertont beim nächsten Lauf." : "Abgelehnt."); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.answerRequest(id, el.dataset.value), "runs"); toast(el.dataset.value === "approved" ? "Ok. Claude vertont beim nächsten Lauf." : "Abgelehnt."); } catch (err) { toast(errorText(err)); }
         return true;
       case "st-block": {
         const n = Number(el.dataset.value);
@@ -1009,7 +1035,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       const text = form.elements["st-follow"].value.trim();
       if (!text) return true;
       try {
-        await wrote(() => data.followUpMarker(form.dataset.id, text));
+        await wrote(() => data.followUpMarker(form.dataset.id, text), "markers");
         st().followUp = null; st().followText = "";
       } catch (err) { toast(errorText(err)); }
       render();
@@ -1020,7 +1046,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     const body = form.elements["st-body"].value.trim();
     if (!f || !body) return true;
     try {
-      await wrote(() => data.saveMarker({ ...f, body }));
+      await wrote(() => data.saveMarker({ ...f, body }), "markers");
       st().form = null;
     } catch (err) { toast(errorText(err)); }
     render();

@@ -1,5 +1,6 @@
 // Cockpit tab "Social": post queue per app, editor with checks and phone preview, approval.
 // Nothing is ever approved automatically – only the "Freigeben" button (and the database checks that too).
+import { quietReload } from "../refresh.js";
 import { esc, num } from "../format.js";
 import * as data from "./data.js";
 import { NO_TOPIC, guessTopic, topicOf } from "./topics.js";
@@ -36,7 +37,8 @@ const STATUS_FILTERS = [
 export function createSocial({ S, render, toast, errorText, appName, appBadge = () => "", brands = () => [], channelName = () => null, studioFor = () => null }) {
   S.social = { value: null, loading: false, error: null, filter: "all", editor: null, mode: savedMode(), review: null, stats: null, statsDays: 28, statsSort: "views", q: "", status: "all", platform: savedPlatform(), byTopic: false, reviewTopic: null };
   let unsubscribe = null;
-  let reloadTimer;
+  // a change elsewhere: one reload per 2 s, none while the page is hidden (egress, 19.12.2026)
+  const remoteChange = quietReload(() => load(true));
   const inbox = createInbox({ S, render, toast, errorText, appName, appBadge, brands, reload: () => load(true) });
   const outreach = createOutreach({ S, render, toast, errorText });
   const competitors = createCompetitors({ S, render, toast, errorText });
@@ -50,7 +52,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     try {
       st.value = await data.loadSocial();
       st.error = null;
-      if (!unsubscribe) unsubscribe = data.subscribe(() => { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => load(true), 300); });
+      if (!unsubscribe) unsubscribe = data.subscribe(remoteChange);
     } catch (err) {
       st.error = err;
     }

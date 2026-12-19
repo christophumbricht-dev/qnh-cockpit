@@ -1,5 +1,6 @@
 // Cockpit page «Finanzen»: costs & subscriptions, bills to pay (QR-bill from a PDF or photo), overview, CSV.
 // Paying happens in e-banking – here Christoph keeps track and marks «Bezahlt».
+import { quietReload } from "../refresh.js";
 import { esc, web } from "../format.js";
 import * as data from "./data.js";
 import { BILL_FILE_ACCEPT, INTERVALS, addDays, amountText, billDue, billFileType, bookingDay, daysBetween, exportPeriod, financeDue, financeLane, monthly, monthlyTotals, money, moneyList, nextRenewal, owedPrivately, parseAmount, sumBy, toCsv, upcoming, zurichDay, zurichToday } from "./calc.js";
@@ -37,7 +38,8 @@ export function dueText(days) {
 
 export function createFinance({ S, render, toast, errorText, scopes, scopeBadge }) {
   S.fin = { value: undefined, loading: false, error: null, scope: "all", form: null, showPaid: false, pay: new Set(), reading: false, csvPeriod: "year", exporting: false };
-  let unsubscribe = null, timer;
+  let unsubscribe = null;
+  const remoteChange = quietReload(() => load(true));   // egress 19.12.2026
   const st = () => S.fin;
   const scopeName = (id) => scopes().find((s) => s.id === id)?.name ?? id;
   const costs = () => st().value?.costs ?? [];
@@ -54,7 +56,7 @@ export function createFinance({ S, render, toast, errorText, scopes, scopeBadge 
     try {
       st().value = await data.loadFinance();
       st().error = null;
-      if (st().value && !unsubscribe) unsubscribe = data.subscribe(() => { clearTimeout(timer); timer = setTimeout(() => load(true), 400); });
+      if (st().value && !unsubscribe) unsubscribe = data.subscribe(remoteChange);
     } catch (err) {
       st().error = err;
     }

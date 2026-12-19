@@ -1,5 +1,6 @@
 // «Warteschlange» block on the page «An Claude» (#claude): Läuft gerade · Geplant · Erledigt (24 h), across the GPU
 // queue of the gaming PC, the background runs of Claude and the instructions «An Claude». Logic in ./logic.js.
+import { quietReload } from "../refresh.js";
 import { esc } from "../format.js";
 import * as data from "./data.js";
 import { agendaItems, lanes, when } from "./logic.js";
@@ -7,7 +8,8 @@ import { agendaItems, lanes, when } from "./logic.js";
 export function createQueue({ S, render, errorText }) {
   S.queue = { value: undefined, loading: false, error: null };
   const st = () => S.queue;
-  let unsubscribe = null, timer, tick = null;
+  let unsubscribe = null, tick = null;
+  const remoteChange = quietReload(() => load(true));   // egress 19.12.2026
 
   async function load(force = false) {
     if (st().loading || (st().value !== undefined && !force)) return;
@@ -15,7 +17,7 @@ export function createQueue({ S, render, errorText }) {
     try {
       st().value = await data.loadQueue();
       st().error = null;
-      if (!unsubscribe) unsubscribe = data.subscribe(() => { clearTimeout(timer); timer = setTimeout(() => load(true), 700); });
+      if (!unsubscribe) unsubscribe = data.subscribe(remoteChange);
       // «seit …» and the 24 h window move on even without changes
       tick ??= setInterval(() => { if (S.tab === "claude" && !document.hidden) render(); }, 60000);
     } catch (err) { st().error = err; }

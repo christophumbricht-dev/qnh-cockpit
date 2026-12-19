@@ -1,5 +1,6 @@
 // Cockpit page «An Claude» (#claude, #claude/<project>): Christoph writes instructions to Claude, general or for one
 // project; the background run on the gaming PC works through them and answers here (docs/studio-worker.md).
+import { quietReload } from "../refresh.js";
 import { esc } from "../format.js";
 import * as data from "./data.js";
 import { startRun } from "../studio/data.js";
@@ -10,7 +11,8 @@ const WHEN = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", weekd
 export function createInbox({ S, render, toast, errorText }) {
   S.inbox = { value: undefined, loading: false, error: null, scope: "all", draftScope: "general", now: true };
   const st = () => S.inbox;
-  let unsubscribe = null, timer, busy = false;
+  let unsubscribe = null, busy = false;
+  const remoteChange = quietReload(() => load(true));   // egress 19.12.2026
   // «Warteschlange» on top of the page: GPU queue of the gaming PC, background runs, these instructions (src/queue/)
   const queue = createQueue({ S, render, errorText });
 
@@ -21,7 +23,7 @@ export function createInbox({ S, render, toast, errorText }) {
     try {
       st().value = await data.loadInbox();
       st().error = null;
-      if (st().value && !unsubscribe) unsubscribe = data.subscribe(() => { clearTimeout(timer); timer = setTimeout(() => load(true), 500); });
+      if (st().value && !unsubscribe) unsubscribe = data.subscribe(remoteChange);
     } catch (err) { st().error = err; }
     st().loading = false;
     if (!document.activeElement?.closest?.(".ib-form")) render();

@@ -16,6 +16,7 @@ import { createFinance } from "./finance/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { billDue, money, moneyList, monthlyTotals, owedPrivately, sumBy, upcoming, zurichToday } from "./finance/calc.js";
 import { isOpen } from "./social/inbox.js";
+import { FOCUS_RELOAD_MS } from "./refresh.js";
 import { LANES, buildAgenda, isoWeek, laneForDate, needsYou } from "./today.js";
 
 const TREND_RANGES = [[30, "30 Tage"], [91, "3 Monate"], [182, "6 Monate"], [365, "1 Jahr"]];
@@ -1372,7 +1373,7 @@ async function updateRow(a, kind, id, patch, save) {
 
 window.addEventListener("hashchange", route);
 window.addEventListener("focus", () => {
-  if (Date.now() - S.lastLoad > 60_000) ensureData(true);
+  if (Date.now() - S.lastLoad > FOCUS_RELOAD_MS) ensureData(true);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (!S.theme) render(); });
 

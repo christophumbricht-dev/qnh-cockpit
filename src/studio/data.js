@@ -16,9 +16,10 @@ const swissToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zu
 
 // null = not set up yet (migration missing). One request: the items of the window (and those without a day) with
 // their versions and markers embedded, so the request never grows with a list of ids.
+const windowStart = () => new Date(Date.parse(`${swissToday()}T12:00:00Z`) - LOAD_DAYS_BACK * 864e5).toISOString().slice(0, 10);
 export async function loadStudio() {
   if (DEMO) return demo.load();
-  const from = new Date(Date.parse(`${swissToday()}T12:00:00Z`) - LOAD_DAYS_BACK * 864e5).toISOString().slice(0, 10);
+  const from = windowStart();
   const [r, runs] = await Promise.all([
     sb().from("studio_items").select("*, studio_versions(*), studio_markers(*)")
       .or(`day.gte.${from},day.is.null`).order("day", { ascending: true, nullsFirst: false }).limit(1000),
@@ -32,9 +33,22 @@ export async function loadStudio() {
   return { items, versions, markers, ...runs };
 }
 
+// Egress (19.12.2026): a whole studio load is about 4 MB (studio_versions.meta alone 2.8 MB). A marker set or judged,
+// or a run / question changed, reloads only that part (about 80 KB / 20 KB). Same window as loadStudio.
+// → the markers, sorted like loadStudio; null in the demo or on an error (the caller then loads everything)
+export async function loadMarkers() {
+  if (DEMO) return null;
+  const r = await sb().from("studio_markers").select("*, studio_items!inner(day)")
+    .or(`day.gte.${windowStart()},day.is.null`, { referencedTable: "studio_items" }).limit(5000);
+  if (r.error) return null;
+  const markers = r.data.map(({ studio_items: _item, ...m }) => m);
+  markers.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return markers;
+}
+
 // Claude in the background (migration 20261028200000_studio_jobs.sql): the last runs and the open questions.
 // runsReady false = migration not there yet (the card then explains it).
-async function loadRuns() {
+export async function loadRuns() {
   const [jobs, requests] = await Promise.all([
     sb().from("studio_jobs").select("*").order("requested_at", { ascending: false }).limit(5),
     sb().from("studio_requests").select("*").in("status", ["pending", "approved"]).order("created_at").limit(50),

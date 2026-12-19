@@ -1,5 +1,6 @@
 // Social → «Kommentare»: comments on our own Instagram posts and YouTube videos, answered from the cockpit.
 // Every answer is Christoph's click («Auf Instagram antworten»); drafts (e.g. from Claude) only fill the box.
+import { quietReload } from "../refresh.js";
 import { DEMO } from "../api.js";
 import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
@@ -22,10 +23,11 @@ export function createInbox({ S, render, toast, errorText, appName, appBadge, br
   // open comments (all apps – for the badge and «Heute»; the chip follows the app filter)
   const count = (all = true) => openCount((rows() ?? []).filter((c) => all || appOk(c.account_id)));
 
-  let unsubscribe = null, timer;
+  let unsubscribe = null;
+  const remoteChange = quietReload(() => refresh());   // egress 19.12.2026
   function watch() {
     if (unsubscribe || !ready()) return;
-    unsubscribe = data.subscribeComments(() => { clearTimeout(timer); timer = setTimeout(refresh, 400); });
+    unsubscribe = data.subscribeComments(remoteChange);
   }
   async function refresh() {
     const fresh = await data.loadComments().catch(() => null);

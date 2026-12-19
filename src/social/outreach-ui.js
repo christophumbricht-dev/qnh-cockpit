@@ -2,6 +2,7 @@
 // Claude writes them (social-publish, op outreach), Christoph posts them HIMSELF in the Instagram app:
 // «Kopieren & öffnen» copies the text and opens the post – the cockpit never comments, likes or follows.
 // The switch turns the whole thing off: then the job does nothing and nothing costs.
+import { quietReload } from "../refresh.js";
 import { DEMO } from "../api.js";
 import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
@@ -14,10 +15,11 @@ export function createOutreach({ S, render, toast, errorText }) {
   const items = () => value()?.items ?? [];
   const count = () => (value()?.settings?.enabled ? openCount(items()) : 0);
 
-  let unsubscribe = null, timer;
+  let unsubscribe = null;
+  const remoteChange = quietReload(() => refresh(false));   // egress 19.12.2026
   function watch() {
     if (unsubscribe || !value()) return;
-    unsubscribe = data.subscribeOutreach(() => { clearTimeout(timer); timer = setTimeout(() => refresh(false), 400); });
+    unsubscribe = data.subscribeOutreach(remoteChange);
   }
   // after Christoph's own action always re-render; on a live update not while he is typing in a field here
   async function refresh(force = true) {
