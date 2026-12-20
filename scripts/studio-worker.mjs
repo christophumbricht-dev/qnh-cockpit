@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Claude in the background on the gaming PC (28.10.2026, Christoph: «alles vom Cockpit aus, du rechnest im Hintergrund»).
+// Steps 1 to 3 are switched off since 20.12.2026 (CLAUDE_RUNS), only the «Leitstand» upload runs.
 // Run by the Windows task «QNH Studio-Lauf» every 5 minutes (scripts/studio-worker-task.ps1):
 //   1. once a Swiss day from 08:00 it queues the daily run (studio_jobs, trigger daily)
 //   2. it claims the oldest waiting run (also the ones from the cockpit button «Claude jetzt starten»)
@@ -20,6 +21,9 @@ const LOG = join(HOME, "studio-worker.log");
 const LOCK = join(HOME, "studio-worker.lock");
 const QNH = join(ROOT, "..", "..");                       // C:\QNH
 const PROMPT = join(ROOT, "docs", "studio-worker.md");
+// Off since 20.12.2026 (Christoph: «Ja, abschalten»): the chats and the morning briefing do this work. The task itself keeps
+// running for the «Leitstand». To switch the runs on again: bring docs/studio-worker.md up to date first, then true.
+const CLAUDE_RUNS = false;
 const MAX_MS = 150 * 60_000;                              // a run stops after 2.5 h
 const MACHINE = /gaming/i.test(hostname()) ? "gaming" : hostname().toLowerCase().slice(0, 40);
 
@@ -64,6 +68,7 @@ async function main() {
     const sb = await signedIn();
     // 0. what the chats are doing, for the page «Leitstand»; must never stop the runs below
     if (MACHINE === "gaming") try { await uploadLeitstand(sb); } catch (err) { log(`leitstand: ${err.message}`); }
+    if (!CLAUDE_RUNS) return;
     // 1. the daily run
     const { data: lastDaily, error: e0 } = await sb.from("studio_jobs").select("requested_at").eq("trigger", "daily").order("requested_at", { ascending: false }).limit(1);
     if (e0) throw new Error(e0.message);

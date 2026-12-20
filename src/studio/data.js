@@ -63,23 +63,11 @@ export async function loadMarkers() {
   return markers;
 }
 
-// Claude in the background (migration 20261028200000_studio_jobs.sql): the last runs and the open questions.
-// runsReady false = migration not there yet (the card then explains it).
+// questions from the chats (migration 20261028200000_studio_jobs.sql). The background runs (studio_jobs) are off since 20.12.2026.
 export async function loadRuns() {
-  const [jobs, requests] = await Promise.all([
-    sb().from("studio_jobs").select("*").order("requested_at", { ascending: false }).limit(5),
-    sb().from("studio_requests").select("*").in("status", ["pending", "approved"]).order("created_at").limit(50),
-  ]);
-  if ((jobs.error || requests.error) && /does not exist|could not find/i.test((jobs.error ?? requests.error).message)) return { jobs: [], requests: [], runsReady: false };
-  return { jobs: must(jobs), requests: must(requests), runsReady: true };
-}
-// «Claude jetzt starten»: one waiting run at most (the database refuses a second one)
-export async function startRun(note = "") {
-  if (DEMO) return demo.startRun(note);
-  const r = await sb().from("studio_jobs").insert({ trigger: "button", note: note || null });
-  if (r.error && /duplicate|unique/i.test(r.error.message)) return false;
-  must(r);
-  return true;
+  const r = await sb().from("studio_requests").select("*").in("status", ["pending", "approved"]).order("created_at").limit(50);
+  if (r.error && /does not exist|could not find/i.test(r.error.message)) return { requests: [] };
+  return { requests: must(r) };
 }
 // Christoph's answer to a question (voicing): approved | declined
 export async function answerRequest(id, status, answer = "") {
@@ -168,7 +156,6 @@ export function subscribe(onChange) {
   const ch = sb().channel("studio").on("postgres_changes", { event: "*", schema: "public", table: "studio_markers" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "studio_items" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "studio_versions" }, onChange)
-    .on("postgres_changes", { event: "*", schema: "public", table: "studio_jobs" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "studio_requests" }, onChange).subscribe();
   return () => sb().removeChannel(ch);
 }

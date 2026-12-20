@@ -71,7 +71,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       if (st().value && !unsubscribe) unsubscribe = data.subscribe((change) => {
         if (Date.now() - ownWriteAt < 2500) return;
         const table = change?.table;
-        (table === "studio_markers" ? remoteMarkers : table === "studio_jobs" || table === "studio_requests" ? remoteRuns : remoteAll)();
+        (table === "studio_markers" ? remoteMarkers : table === "studio_requests" ? remoteRuns : remoteAll)();
       });
     } catch (err) { st().error = err; }
     st().loading = false;
@@ -178,8 +178,6 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     if (late) out.push({ key: "studio-late", lane: "now", tone: "alert", title: `${late} ${late === 1 ? "Beitrag ist" : "Beiträge sind"} im Ablauf im Verzug und ${late === 1 ? "wartet" : "warten"} auf dich`, sub: "Digital Studio", where: "Studio", href: "#studio" });
     const q = openRequests().length;
     if (q) out.push({ key: "studio-requests", lane: "today", tone: "info", title: `${q} ${q === 1 ? "Frage" : "Fragen"} von Claude ${q === 1 ? "wartet" : "warten"} auf dich`, sub: "zum Beispiel Vertonen mit ElevenLabs", where: "Studio", href: "#studio" });
-    const last = st().value?.jobs?.[0];
-    if (last?.status === "failed") out.push({ key: "studio-run-failed", lane: "now", tone: "alert", title: "Der letzte Claude-Lauf im Hintergrund ist fehlgeschlagen", sub: String(last.summary ?? "").slice(0, 120), where: "Studio", href: "#studio" });
     // R2 has no spending cap: flag it from 80 % of the free 10 GB, and loudly once it costs something
     const r2 = index.r2;
     const flag = r2Flag(r2.bytes);
@@ -230,23 +228,12 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         ${q.body ? `<details><summary class="small">Text ansehen</summary><p class="st-pkg-text small">${esc(q.body)}</p></details>` : ""}</div>
       ${q.status === "pending"
         ? `<div class="st-idea-act"><button class="btn ghost" data-action="st-req" data-id="${esc(q.id)}" data-value="declined">Nein</button><button class="btn" data-action="st-req" data-id="${esc(q.id)}" data-value="approved">✓ ${q.kind === "voice" ? "Vertonen ok" : "Ok"}</button></div>`
-        : `<span class="pill st-approved">ok, beim nächsten Lauf</span>`}</div>`;
+        : `<span class="pill st-approved">ok, Claude ist dran</span>`}</div>`;
   }
-  function runsHtml() {
-    const v = st().value;
-    if (!v.runsReady) return "";
-    const jobs = v.jobs ?? [];
-    const active = jobs.find((j) => j.status === "queued" || j.status === "running");
-    const last = jobs.find((j) => j.status === "done" || j.status === "failed");
-    const state = active?.status === "running" ? `läuft seit ${esc(when(active.started_at))}`
-      : active ? `wartet auf den Gaming-PC (startet innert 5 Minuten)${active.trigger === "daily" ? ", Tageslauf" : ""}` : "";
-    const reqs = v.requests ?? [];
-    return `<section class="card st-runs"><div class="st-week-head"><b>Claude im Hintergrund</b>
-        <button class="btn" data-action="st-run"${active ? " disabled" : ""}>▶ Claude jetzt starten</button></div>
-      <p class="muted small">Läuft jeden Tag um 08:00 am Gaming-PC von selbst und erledigt alles, wo «Claude ist dran» steht. Der Knopf startet einen Lauf sofort.</p>
-      ${state ? `<p class="small"><b>Jetzt:</b> ${state}${active?.note ? ` · «${esc(active.note)}»` : ""}</p>` : ""}
-      ${last ? `<p class="small ${last.status === "failed" ? "error" : ""}"><b>Letzter Lauf</b> ${esc(when(last.finished_at ?? last.started_at))}${last.status === "failed" ? " (fehlgeschlagen)" : ""}: ${esc(last.summary ?? "")}</p>` : `<p class="muted small">Noch kein Lauf.</p>`}
-      ${reqs.length ? `<h3>Fragen von Claude</h3>${reqs.map(requestHtml).join("")}` : ""}</section>`;
+  // questions from the chats; the daily background run and its button are switched off since 20.12.2026 (scripts/studio-worker.mjs)
+  function requestsHtml() {
+    const reqs = st().value.requests ?? [];
+    return reqs.length ? `<section class="card st-runs"><h3>Fragen von Claude</h3>${reqs.map(requestHtml).join("")}</section>` : "";
   }
 
   function ideasHtml() {
@@ -367,7 +354,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         <div class="row-right"><button class="btn ghost" data-action="st-week" data-value="-7" aria-label="Woche zurück">‹</button><button class="btn ghost" data-action="st-week" data-value="7" aria-label="Woche vor">›</button>${s.weekStart ? `<button class="link" data-action="st-week" data-value="0">Diese Woche</button>` : ""}</div></div>
       <p class="muted small">Jeder Beitrag höchstens zweimal: Sichtung 1 mit Markern, Sichtung 2 mit Claudes Antworten und Freigabe. Lange YouTube-Videos und alles auf Instagram haben davor Idee und Entwurf.</p>
       ${(() => { const r2 = index.r2; const fl = r2Flag(r2.bytes); return r2.files ? `<p class="small ${fl?.level === "cost" ? "error" : fl ? "warn-text" : "muted"}">Cloudflare R2: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis (${r2.files} Dateien)${fl?.level === "cost" ? `, kostet etwa ${fl.usd.toFixed(2)} pro Monat` : ""}.</p>` : ""; })()}
-      ${runsHtml()}
+      ${requestsHtml()}
       ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}
       ${weeks.map(week).join("")}
       ${noDay.length ? `<section class="card st-week"><b>Ohne Tag</b><div class="st-cards">${noDay.map(card).join("")}</div></section>` : ""}`;
@@ -836,7 +823,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     location.hash = `#studio/${id}`;
   }
 
-  const WRITES = new Set(["st-run", "st-req", "st-approve", "st-finish", "st-again", "st-idea-ok", "st-idea-drop", "st-judge", "st-del", "st-choose"]);
+  const WRITES = new Set(["st-req", "st-approve", "st-finish", "st-again", "st-idea-ok", "st-idea-drop", "st-judge", "st-del", "st-choose"]);
   async function onClick(action, el) {
     if (!WRITES.has(action)) return handleClick(action, el);
     if (busy) return true;
@@ -940,18 +927,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         try { await wrote(() => data.judgeIdea(it, ok, note.trim())); toast(ok ? "Idee ok. Claude macht den Entwurf." : "Verworfen. Claude schlägt eine andere Idee vor."); } catch (err) { toast(errorText(err)); }
         return true;
       }
-      case "st-run": {
-        const note = prompt("Was soll Claude machen? Leer lassen: alles, was ansteht.");
-        if (note === null) return true;
-        try {
-          let ok;
-          await wrote(async () => { ok = await data.startRun(note.trim()); }, "runs");
-          toast(ok ? "Claude startet in den nächsten 5 Minuten am Gaming-PC." : "Es wartet schon ein Lauf.");
-        } catch (err) { toast(errorText(err)); }
-        return true;
-      }
       case "st-req":
-        try { await wrote(() => data.answerRequest(id, el.dataset.value), "runs"); toast(el.dataset.value === "approved" ? "Ok. Claude vertont beim nächsten Lauf." : "Abgelehnt."); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.answerRequest(id, el.dataset.value), "runs"); toast(el.dataset.value === "approved" ? "Ok. Der zuständige Chat macht weiter." : "Abgelehnt."); } catch (err) { toast(errorText(err)); }
         return true;
       case "st-block": {
         const n = Number(el.dataset.value);

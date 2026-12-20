@@ -1,5 +1,7 @@
 # Claude im Hintergrund (Gaming-PC)
 
+**Abgeschaltet seit 20.12.2026** (Christoph: «Ja, abschalten»). Die Chats und das Morgenbriefing machen diese Arbeit. Schalter: `CLAUDE_RUNS` in `scripts/studio-worker.mjs`. Die Anweisungen unten sind veraltet, vor einem Wiedereinschalten zuerst überarbeiten.
+
 Seit 28.10.2026 (Christoph: «alles vom Cockpit aus, du rechnest im Hintergrund»).
 
 - **Tageslauf:** jeden Tag ab 08:00.
