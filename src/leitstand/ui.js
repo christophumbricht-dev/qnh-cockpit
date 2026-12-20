@@ -5,9 +5,9 @@ import { esc, num, relTime } from "../format.js";
 import { zurichToday, addDays, zurichDay } from "../finance/calc.js";
 import { rulesHtml } from "../social/rules.js";
 import { loadSnapshot, loadWeeks } from "./data.js";
-import { STATE, cutText, goalSum, headline, isStale, topChats, weekCompare } from "./logic.js";
+import { BOX, CHECK, STATE, cutText, fallsOut, goalSum, headline, islandPlaces, isStale, needsOf, topChats, usedBy, weekCompare } from "./logic.js";
 
-export const PAGES = [["", "Netz"], ["woche", "Diese Woche"], ["routinen", "Routinen"], ["gedaechtnis", "Gedächtnis"], ["ziel", "1 Million"]];
+export const PAGES = [["", "Netz"], ["infra", "Infrastruktur"], ["woche", "Diese Woche"], ["routinen", "Routinen"], ["gedaechtnis", "Gedächtnis"], ["ziel", "1 Million"]];
 const C = [625, 440];
 const HUB = {
   leeside: { name: ["Leeside", "Lab"], x: 400, y: 262, c: "#0E9AB0", bg: "#DDF5F8", slots: [[400, 100], [205, 100], [110, 182], [110, 264], [110, 346]] },
@@ -17,6 +17,16 @@ const HUB = {
   skills: { name: ["Skills"], x: 455, y: 672, c: "#E0568A", bg: "#FDE6EF", slots: [[150, 680], [190, 762], [375, 815], [565, 815]] },
   helpers: { name: ["Helfer"], x: 800, y: 672, c: "#2F6FD6", bg: "#E2ECFD", slots: [] },
 };
+// infrastructure: the islands of the sketch Christoph chose (variant 3, 20.12.2026)
+const ISL = {
+  arbeiten: { name: "Arbeiten", x: 230, y: 190, cols: 2, c: "#2F6FD6", bg: "#E2ECFD" },
+  daten: { name: "Daten und Speicher", x: 625, y: 180, cols: 1, c: "#0E9AB0", bg: "#DDF5F8" },
+  bauen: { name: "Bauen und Ausliefern", x: 1020, y: 190, cols: 2, c: "#8257C9", bg: "#EEE6FB" },
+  apps: { name: "Deine Apps", x: 625, y: 455, cols: 3, c: "#E08A00", bg: "#FFF1D6" },
+  kanaele: { name: "Kanäle", x: 230, y: 680, cols: 2, c: "#E0568A", bg: "#FDE6EF" },
+  ki: { name: "KI und Stimme", x: 1020, y: 680, cols: 2, c: "#3E9B4F", bg: "#E3F5E3" },
+  auto: { name: "Läuft von selbst", x: 625, y: 815, cols: 3, c: "#6B7A8F", bg: "#EEF1F4" },
+};
 const KINDS = [["arbeit", "So arbeiten wir"], ["projekt", "Projekte"], ["dich", "Über dich"]];
 const one = (v, d = 0) => (v == null ? "–" : d ? (Math.round(v * 10) / 10).toFixed(1).replace(".", ",") : num(Math.round(v)));
 const dot = (color) => `<span class="leit-dot" style="background:${color}"></span>`;
@@ -24,7 +34,7 @@ const dm = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.`;
 const named = (c, short) => `${c.no ? `${String(c.no).padStart(2, "0")} · ` : ""}${(short && c.short) || c.title}`;
 
 export function createLeitstand({ S, render, errorText, lanes, bills, apps = () => [] }) {
-  S.leit = { page: "", loading: false, snap: undefined, weeks: undefined, error: null, weekError: null, dialog: null, kind: "", q: "", goal: readGoal() };
+  S.leit = { page: "", loading: false, snap: undefined, weeks: undefined, error: null, weekError: null, dialog: null, kind: "", q: "", goal: readGoal(), infraSel: "" };
   const st = () => S.leit;
   const data = () => st().snap?.data ?? null;
   let opener = null;
@@ -127,6 +137,67 @@ export function createLeitstand({ S, render, errorText, lanes, bills, apps = () 
       ${next.length ? `<h3>Als Nächstes auf Sendung</h3>${next.map((p) => `<p class="leit-mu"><b>${esc(time(p.scheduled_at))}</b> ${esc(cutText(String(p.caption ?? "").split("\n")[0], 42))}</p>`).join("")}` : ""}</aside>`;
   }
 
+  // ---------- infrastructure ----------
+  const infra = () => data()?.infra ?? null;
+  const node = (id) => infra()?.nodes.find((n) => n.id === id);
+  const chip = (id, cls = "") => { const n = node(id); return n ? `<button class="leit-chip ${cls}" data-action="leit-infra" data-value="${esc(id)}">${esc(n.name)}</button>` : ""; };
+
+  function infraMap() {
+    const f = infra(), sel = node(st().infraSel)?.id ?? "";
+    const { at, size } = islandPlaces(f.nodes, ISL);
+    const needs = new Set(sel ? needsOf(f, sel) : []), out = new Set(sel ? fallsOut(f, sel) : []);
+    const islands = Object.entries(ISL).filter(([k]) => size[k].n).map(([k, i]) => `<ellipse cx="${i.x}" cy="${i.y}" rx="${size[k].rx}" ry="${size[k].ry}" fill="${i.bg}" stroke="${i.c}" stroke-opacity=".35" stroke-width="1.5"/><text x="${i.x}" y="${i.y - size[k].ry + 27}" class="il" text-anchor="middle" fill="${i.c}">${esc(i.name.toUpperCase())}</text>`).join("");
+    const edge = ([a, b]) => {
+      const p = at.get(a), q = at.get(b);
+      if (!p || !q) return "";
+      const mine = sel && (a === sel || b === sel), col = !sel ? "#8AA4B8" : a === sel ? "#0B7285" : b === sel ? "#D64545" : "#8AA4B8";
+      const mx = (p[0] + q[0]) / 2 - (q[1] - p[1]) * 0.12, my = (p[1] + q[1]) / 2 + (q[0] - p[0]) * 0.12;
+      return `<path d="M${p[0]} ${p[1]} Q${mx.toFixed(0)} ${my.toFixed(0)} ${q[0]} ${q[1]}" fill="none" stroke="${col}" stroke-width="${mine ? 3 : 1.4}" opacity="${mine ? 0.95 : sel ? 0.1 : 0.32}"/>`;
+    };
+    const mine = (e) => sel && (e[0] === sel || e[1] === sel);
+    const edges = [...f.edges.filter((e) => !mine(e)), ...f.edges.filter(mine)].map(edge).join("");   // the lit ones on top
+    const boxes = f.nodes.filter((n) => at.has(n.id)).map((n) => {
+      const [cx, cy] = at.get(n.id), x = cx - BOX.w / 2, y = cy - BOX.h / 2, isl = ISL[n.island], dark = n.id === "du";
+      const state = n.id === sel ? "sel" : out.has(n.id) ? "out" : needs.has(n.id) ? "need" : sel ? "dim" : "";
+      const stroke = { sel: "#102A43", out: "#D64545", need: "#0B7285" }[state] ?? isl.c;
+      const fill = dark ? "#102A43" : state === "out" ? "#FFF1F1" : "#fff";
+      const label = `${n.name}, ${CHECK[n.check]?.label ?? ""}${state === "out" ? ", fällt aus" : state === "need" ? ", wird gebraucht" : ""}`;
+      return `<g ${key(["leit-infra", n.id], label)} opacity="${state === "dim" ? 0.45 : 1}"><rect class="box" x="${x}" y="${y}" width="${BOX.w}" height="${BOX.h}" rx="13" fill="${fill}" stroke="${stroke}" stroke-width="${state ? 3 : 1.5}"/>${CHECK[n.check] ? `<circle cx="${x + 17}" cy="${cy - 7}" r="6" fill="${CHECK[n.check].color}"/>` : ""}<text x="${x + 30}" y="${cy - 2}" class="ib"${dark ? ' style="fill:#fff"' : ""}>${esc(cutText(n.name, 17))}</text>${n.note ? `<text x="${x + 30}" y="${cy + 15}" class="is"${dark ? ' style="fill:#C9D6E2"' : ""}>${esc(cutText(n.note, 21))}</text>` : ""}</g>`;
+    }).join("");
+    return `<svg class="leit-net" viewBox="0 0 1250 895" role="group" aria-label="Infrastruktur: was wovon abhängt">${islands}${edges}${boxes}</svg>
+      <p class="leit-legend">${dot(CHECK.ok.color)}in Ordnung ${dot(CHECK.warn.color)}prüfen ${dot(CHECK.bad.color)}fehlt oder kaputt · nach dem Antippen: <b style="color:#0B7285">braucht</b>, <b style="color:#C03A3A">fällt aus</b></p>`;
+  }
+
+  function infraSide() {
+    const f = infra(), n = node(st().infraSel);
+    if (!n) {
+      const todo = f.nodes.filter((x) => x.check && x.check !== "ok");
+      return `<aside class="leit-side"><h2>Was hängt woran</h2><p class="leit-mu">Tipp auf einen Teil. Dann siehst du, was er braucht und was alles stehen bleibt, wenn er ausfällt.</p>
+        <h3>Zu prüfen · ${todo.length}</h3>${todo.map((x) => row("leit-infra", x.id, CHECK[x.check].color, x.name, x.why ?? CHECK[x.check].label)).join("") || `<p class="leit-mu">Nichts. Alles in Ordnung.</p>`}</aside>`;
+    }
+    const out = fallsOut(f, n.id), needs = needsOf(f, n.id);
+    const facts = [["Kosten", n.cost], ["Kostenlimit", n.limit], ["Zwei-Faktor", n.twofa], ["Zuständig", n.owner]].filter(([, v]) => v);
+    return `<aside class="leit-side"><h2>${esc(n.name)}</h2><p class="leit-mu">${esc(n.note ?? "")}</p>
+      ${CHECK[n.check] ? `<p class="leit-state">${dot(CHECK[n.check].color)}<b>${CHECK[n.check].label}</b></p>` : ""}${n.why ? `<p>${esc(n.why)}</p>` : ""}
+      ${facts.length ? `<dl class="leit-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+      <h3>Braucht</h3>${needs.length ? `<div class="leit-chips">${needs.map((id) => chip(id, "need")).join("")}</div>` : `<p class="leit-mu">Nichts aus dieser Liste.</p>`}
+      <h3>Fällt ${esc(n.name)} aus, steht${out.length ? ` · ${out.length}` : ""}</h3>${out.length ? `<div class="leit-chips">${out.map((id) => chip(id, "out")).join("")}</div>` : `<p class="leit-mu">Nichts sonst.</p>`}
+      <button class="leit-more" data-action="leit-infra" data-value="">Auswahl aufheben</button></aside>`;
+  }
+
+  function infraLists() {
+    const f = infra();
+    return `<div class="leit-lists">${Object.entries(ISL).map(([k, i]) => {
+      const mine = f.nodes.filter((n) => n.island === k);
+      return mine.length ? `<section class="leit-grp" style="background:${i.bg}"><h2>${esc(i.name)}</h2>${mine.map((n) => row("leit-infra", n.id, CHECK[n.check]?.color, n.name, n.note)).join("")}</section>` : "";
+    }).join("")}</div>`;
+  }
+
+  function infraPage() {
+    if (!infra()?.nodes?.length) return `<p class="leit-card">Noch keine Daten. Sie kommen mit dem nächsten Bericht des Gaming-PCs.</p>`;
+    return `<div class="leit-grid"><div class="leit-map">${infraMap()}</div>${infraSide()}</div>${infraLists()}`;
+  }
+
   // ---------- week ----------
   const weeks = () => (st().weeks ? weekCompare(st().weeks) : null);
   function weekPage() {
@@ -203,7 +274,7 @@ export function createLeitstand({ S, render, errorText, lanes, bills, apps = () 
     const missing = s.snap === undefined ? `<p class="leit-note">Lädt …</p>` : s.error && needs ? `<p class="leit-note hot">${esc(s.error)}</p>`
       : s.snap === null && needs ? `<p class="leit-note hot">Noch nicht eingerichtet: die Datei <code>20261220230000_leitstand.sql</code> in Supabase (QNH Core) ausführen. Danach meldet der Gaming-PC alle 5 Minuten, was die Chats machen.</p>`
         : needs && isStale(s.snap.updated_at) ? `<p class="leit-note hot">Der Gaming-PC hat sich zuletzt ${esc(relTime(s.snap.updated_at))} gemeldet. Die Stände sind so alt.</p>` : "";
-    const body = p === "woche" ? weekPage() : p === "routinen" ? routinesPage() : p === "gedaechtnis" ? memoryPage() : p === "ziel" ? goalPage()
+    const body = p === "infra" ? infraPage() : p === "woche" ? weekPage() : p === "routinen" ? routinesPage() : p === "gedaechtnis" ? memoryPage() : p === "ziel" ? goalPage()
       : `<div class="leit-grid"><div class="leit-map">${net()}</div>${side()}</div>${lists()}`;
     return `<div class="leit"><header class="leit-head"><h1>QNH Leitstand</h1>${tabs}<span class="leit-mu">${s.snap?.updated_at ? `Stand ${esc(relTime(s.snap.updated_at))}` : ""}</span></header>${missing}${body}${dialog()}</div>`;
   }
@@ -223,6 +294,7 @@ export function createLeitstand({ S, render, errorText, lanes, bills, apps = () 
     if (action === "leit-wait") return open({ type: "wait" });
     if (action === "leit-kind") { st().kind = v; if (st().page === "gedaechtnis") render(); else location.hash = "#leitstand/gedaechtnis"; return; }
     if (action === "leit-close") return close();
+    if (action === "leit-infra") { st().infraSel = st().infraSel === v ? "" : v; render(); document.querySelector(".leit-side")?.scrollIntoView?.({ block: "nearest" }); return; }
   }
 
   // after every rebuild of the page: keyboard in the net, search, sliders, dialog

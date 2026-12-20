@@ -61,3 +61,32 @@ export function headline(w) {
 }
 
 export const goalSum = (goal, values = {}) => (goal?.items ?? []).reduce((s, it, i) => s + (Number(values[i] ?? it.start) || 0) * it.price, 0);
+
+// ---------- infrastructure (Christoph 20.12.2026: «alle abhängigkeiten sehen und verstehen») ----------
+// infra = { nodes: [{ id, name, island, ... }], edges: [[a, b]] }, an edge means: a needs b.
+export const CHECK = { ok: { label: "in Ordnung", color: "#2F9E6E" }, warn: { label: "prüfen", color: "#D9A400" }, bad: { label: "fehlt oder kaputt", color: "#D64545" } };
+export const needsOf = (infra, id) => (infra?.edges ?? []).filter(([a]) => a === id).map(([, b]) => b);
+export const usedBy = (infra, id) => (infra?.edges ?? []).filter(([, b]) => b === id).map(([a]) => a);
+
+// everything that stops, directly or through others, when this part fails; in the order of the nodes
+export function fallsOut(infra, id) {
+  const hit = new Set(), todo = [id];
+  while (todo.length) for (const a of usedBy(infra, todo.pop())) if (a !== id && !hit.has(a)) { hit.add(a); todo.push(a); }
+  return (infra?.nodes ?? []).map((n) => n.id).filter((x) => hit.has(x));
+}
+
+// places of the boxes: each island is a grid of cols columns around its centre
+export const BOX = { w: 172, h: 48, dx: 184, dy: 58 };
+export function islandPlaces(nodes, islands) {
+  const at = new Map(), size = {};
+  for (const [key, isl] of Object.entries(islands)) {
+    const mine = (nodes ?? []).filter((n) => n.island === key);
+    const cols = Math.min(isl.cols, Math.max(1, mine.length)), rows = Math.max(1, Math.ceil(mine.length / cols));
+    mine.forEach((n, i) => {
+      const r = Math.floor(i / cols), inRow = Math.min(cols, mine.length - r * cols), c = i % cols;
+      at.set(n.id, [isl.x + (c - (inRow - 1) / 2) * BOX.dx, isl.y + 12 + (r - (rows - 1) / 2) * BOX.dy]);
+    });
+    size[key] = { rx: (cols * BOX.dx) / 2 + 44, ry: (rows * BOX.dy) / 2 + 40, n: mine.length };
+  }
+  return { at, size };
+}

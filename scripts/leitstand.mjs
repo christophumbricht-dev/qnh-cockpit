@@ -91,6 +91,7 @@ export function snapshot(now = Date.now()) {
     gpu,
     nextNo: nextNo(sessions),
     goal: conf.goal ?? null,
+    infra: conf.infra ?? null,   // devices, accounts, apps and what needs what (Christoph 20.12.2026)
   };
 }
 

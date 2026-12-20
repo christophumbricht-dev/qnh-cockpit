@@ -107,3 +107,21 @@ test("table: only admins, safe to run twice", async () => {
   await assert.rejects(db.query("select * from leitstand"));
   await db.close();
 });
+
+test("infrastructure: what needs what, what falls out", async () => {
+  const { fallsOut, islandPlaces, needsOf, usedBy } = await import("../src/leitstand/logic.js");
+  const f = { nodes: ["mail", "db", "git", "app", "reel", "lone"].map((id) => ({ id, island: id === "app" || id === "reel" ? "apps" : "dienste" })),
+    edges: [["db", "mail"], ["git", "mail"], ["app", "db"], ["app", "git"], ["reel", "app"]] };
+  assert.deepEqual(needsOf(f, "app"), ["db", "git"]);
+  assert.deepEqual(usedBy(f, "mail"), ["db", "git"]);
+  assert.deepEqual(fallsOut(f, "mail"), ["db", "git", "app", "reel"]);   // through others, in the order of the nodes
+  assert.deepEqual(fallsOut(f, "reel"), []);
+  assert.deepEqual(fallsOut({ nodes: [{ id: "a" }, { id: "b" }], edges: [["a", "b"], ["b", "a"]] }, "a"), ["b"]);   // a loop ends
+  assert.deepEqual(fallsOut(null, "a"), []);
+  const { at, size } = islandPlaces(f.nodes, { dienste: { x: 100, y: 100, cols: 2 }, apps: { x: 500, y: 100, cols: 3 }, leer: { x: 0, y: 0, cols: 2 } });
+  assert.equal(at.size, 6);
+  assert.equal(size.leer.n, 0);
+  assert.equal(at.get("app")[1], at.get("reel")[1]);   // one row
+  assert.equal(at.get("app")[0] + at.get("reel")[0], 1000);   // centred on the island
+  assert.notEqual(at.get("mail")[1], at.get("lone")[1]);   // 4 in 2 columns: 2 rows
+});

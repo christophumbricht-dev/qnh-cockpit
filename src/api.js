@@ -18,7 +18,10 @@ export function client(app) {
     clients.set(app.id, createClient(app.url, app.anonKey, {
       // QNH Core can only send Supabase's default e-mail (a sign-in link, no code) on the free plan,
       // so its client also accepts the link (tokens in the URL). The app projects use the 6-digit code.
-      auth: { storageKey: `qnh-cockpit-${app.id}`, persistSession: true, autoRefreshToken: true, detectSessionInUrl: app.id === "qnh" },
+      // a link only signs in when nobody is signed in yet: otherwise a link with someone else's tokens
+      // (any account of the shared project) would silently replace the owner's session (hack test 20.12.2026)
+      auth: { storageKey: `qnh-cockpit-${app.id}`, persistSession: true, autoRefreshToken: true,
+        detectSessionInUrl: app.id === "qnh" ? () => !globalThis.localStorage?.getItem(`qnh-cockpit-${app.id}`) : false },
     }));
   }
   return clients.get(app.id);

@@ -17,6 +17,12 @@ export async function snapshot() {
     helpers: ["Recherche", "Skript", "Faktencheck", "Vorab-Prüfung", "Abnahme", "Panel Skript", "Panel Schluss", "Flugzeug-Panel"].map((name) => ({ name, text: "Beispiel für einen Helfer." })),
     routines: [{ name: "Deine Sichtung", when: "Freitag", text: "Beispiel", state: "du" }, { name: "Briefing", when: "05:30", text: "Beispiel", state: "läuft", last: ago(600) }, { name: "Nachtlauf", when: "ab 08:00", text: "Beispiel. Der letzte Lauf ist gescheitert.", state: "kaputt", last: ago(500) }],
     gpu: { owner: "beispiel-a", since: ago(130), waiting: ["beispiel-b"] },
+    infra: {
+      nodes: [["du", "Du · E-Mail", "arbeiten", "warn"], ["pc", "Rechner", "arbeiten", "ok"], ["db", "Datenbank", "daten", "ok"], ["code", "Code-Ablage", "bauen", "warn"], ["store", "App Store", "bauen", "ok"],
+        ["app1", "Beispiel-App", "apps", "ok"], ["app2", "Zweite App", "apps", "bad"], ["ch", "Kanal", "kanaele", "ok"], ["ai", "KI-Dienst", "ki", "ok"], ["job", "Aufgabe", "auto", "ok"]]
+        .map(([id, name, island, check]) => ({ id, name, island, check, note: "Beispiel", cost: null, limit: null, twofa: null, owner: null, why: check === "ok" ? null : "Beispiel für einen Hinweis." })),
+      edges: [["pc", "du"], ["db", "du"], ["code", "du"], ["store", "du"], ["ch", "du"], ["ai", "du"], ["app1", "db"], ["app1", "code"], ["app1", "store"], ["app2", "db"], ["app2", "ai"], ["ch", "app1"], ["job", "pc"]],
+    },
     goal: { target: 100000, items: [{ name: "Beispiel-Abo", price: 10, max: 20000, step: 100, start: 3000, note: "CHF 10 pro Jahr" }, { name: "Beispiel-Kurs", price: 50, max: 2000, step: 10, start: 400, note: "CHF 50 pro Kurs" }] },
   } };
 }
