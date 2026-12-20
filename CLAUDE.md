@@ -108,6 +108,12 @@ Finanzen (`#finanzen`, `src/finance/`): migration `20261021100000_finance.sql` (
 
 `src/social/ui.js`, tabs since 28.10.2026 (Christoph): «Alle Beiträge» first and default, Kommentare, Bei anderen, Statistik, Konkurrenz (30.10.); remembered per device in localStorage `qnh-social-mode-2`. The month calendar tab was removed (the 4-week block replaces it); its code (month grid, drag a post to another day) is still in ui.js but not reachable.
 
+## Leitstand (#leitstand, 20.12.2026)
+- Net of all Claude chats, week against week, routines, notes, goal calculator. Always light (Christoph chose the pale sketch). Code: `src/leitstand/` (`logic.js` pure, `data.js`, `ui.js`, `demo.js`), tests `tests/leitstand.test.mjs`.
+- Data: table `leitstand` (migration `20261220230000_leitstand.sql`), one row, overwritten every 5 minutes by `scripts/leitstand.mjs`. It runs inside `studio-worker.mjs` (Windows task «QNH Studio-Lauf») with that sign-in. It reads only: the chat list of the Claude app, `MEMORY.md`, scheduled tasks, the graphics card lock. `node scripts/leitstand.mjs` shows the snapshot without uploading.
+- This repo is public: short names, groups, skills, routines and the goal stand in `C:\QNH\01_Firma\leitstand.json`, never in the code or the demo.
+- Chat numbers: each working chat has one in its title («43 · A380-Reel»). A new chat gets the next free number (printed by `node scripts/leitstand.mjs`); a number is never given twice.
+
 ## Digital Studio (#studio)
 
 Since 28.10.2026 (brief `docs/auftraege/digital-studio/auftrag.md`): Christoph looks at every post at most twice. **Sichtung 1** = the finished post with everything; he sets markers (time/scene+offset, carousel page, x/y spot, or a text target; category picture/sound/text/fact/other) and «Sichtung abschliessen» (drafts → open, item → work). Claude works them off with `npm.cmd run studio` and uploads a new version. **Sichtung 2** shows only those markers with Claude's note; ok / noch nicht per marker; «noch nicht» opens a field for a new comment, appended to the marker body as «
