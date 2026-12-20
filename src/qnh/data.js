@@ -1,6 +1,6 @@
 // Roadmap items and Hangar links in the QNH Core project (admins only, enforced by the database).
 import { DEMO, client } from "../api.js";
-import { QNH } from "../apps.js";
+import { QNH, RETIRED } from "../apps.js";
 import * as demo from "./demo.js";
 
 const sb = () => client(QNH);
@@ -15,7 +15,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) 
 
 export async function loadRoadmap() {
   if (DEMO) return demo.roadmap();
-  return must(await sb().from("roadmap_items").select("*").order("sort").order("created_at"));
+  return must(await sb().from("roadmap_items").select("*").order("sort").order("created_at")).filter((i) => !RETIRED.includes(i.scope));
 }
 export async function addItem(item) {
   if (DEMO) return demo.addItem(pick(item, ITEM_FIELDS));

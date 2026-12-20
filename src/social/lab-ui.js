@@ -4,13 +4,14 @@
 import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
 import { fmtViews } from "./competitors.js";
+import { rulesHtml } from "./rules.js";
 import { bestVsWeak, goalSummary, GOAL, igStandouts, LESSON_SOURCE, LESSON_STATUS, ourReels, parseIgHandle } from "./lab.js";
 
 const firstLine = (t, max = 90) => { const l = String(t ?? "").split("\n")[0].trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
 const fmt1 = (x) => (x == null ? "–" : x.toLocaleString("de-CH", { maximumFractionDigits: x >= 100 ? 0 : 1 }));
 
 export function createLab({ S, render, toast, errorText }) {
-  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen" };
+  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen", rule: null, ruleText: {} };
   const st = () => S.social.lab;
 
   async function load(force = false) {
@@ -31,7 +32,7 @@ export function createLab({ S, render, toast, errorText }) {
         ${data.labError ? `<p class="note small">Antwort der Datenbank: <code>${esc(data.labError)}</code></p>` : ""}</section>`;
     }
     const reels = ourReels(s.value.reels);
-    return goalCard(reels) + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard();
+    return goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard();
   }
 
   function goalCard(reels) {
@@ -46,6 +47,24 @@ export function createLab({ S, render, toast, errorText }) {
       <div class="lab-bar" role="img" aria-label="Bestes Reel: ${pct} Prozent des Ziels"><span style="width:${Math.max(0.5, g.share * 100)}%"></span></div>
       <p class="muted small">Bestes Reel: ${pct} % des Ziels.</p>
       <ol class="lab-steps">${steps}</ol></section>`;
+  }
+
+  // the current rules, a copy of the files in 03_Social (npm run social -- regeln)
+  function rulesCard() {
+    const s = st();
+    const rules = s.value.rules;
+    if (!rules?.length) {
+      return `<section class="card"><h3>Aktuelle Reel-Regeln</h3><p class="note small">${rules ? "Noch keine Regeln übertragen." : "Noch nicht eingerichtet: Migration <code>20261220200000_reel_rules.sql</code> einspielen."}</p></section>`;
+    }
+    const short = rules.find((r) => r.slug === "kurz");
+    const more = rules.filter((r) => r.slug !== "kurz");
+    const btns = more.map((r) => `<button class="btn ghost small-btn" data-action="soc-lab-rule" data-value="${esc(r.slug)}" aria-expanded="${s.rule === r.slug}">${esc(r.title)}</button>`).join("");
+    const open = more.find((r) => r.slug === s.rule);
+    const text = open ? s.ruleText[open.slug] : null;
+    return `<section class="card"><h3>Aktuelle Reel-Regeln</h3>
+      ${short ? `<p class="muted small">${esc(short.title)} · Stand ${esc(relTime(short.updated_at))}</p><div class="lab-rules">${rulesHtml(s.value.rulesShort)}</div>` : ""}
+      <div class="lab-rule-btns">${btns}</div>
+      ${open ? `<div class="lab-rules lab-rules-long" tabindex="0" role="region" aria-label="${esc(open.title)}"><p class="muted small">Stand ${esc(relTime(open.updated_at))}</p>${text == null ? `<p class="muted">Lade …</p>` : rulesHtml(text)}</div>` : ""}</section>`;
   }
 
   function compareCard(reels) {
@@ -113,6 +132,16 @@ export function createLab({ S, render, toast, errorText }) {
   async function onClick(action, el) {
     const s = st();
     switch (action) {
+      case "soc-lab-rule": {
+        const slug = el.dataset.value;
+        s.rule = s.rule === slug ? null : slug;
+        render();
+        if (s.rule && s.ruleText[slug] == null) {
+          try { s.ruleText[slug] = await data.loadRule(slug); } catch (err) { s.rule = null; toast(errorText(err)); }
+          render();
+        }
+        return true;
+      }
       case "soc-lab-filter": s.filter = el.dataset.value; render(); return true;
       case "soc-lab-status":
         try { await data.setLessonStatus(el.dataset.id, el.dataset.value); } catch (err) { toast(errorText(err)); }

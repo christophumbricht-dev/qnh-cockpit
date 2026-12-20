@@ -1346,3 +1346,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .lab-list li > span, .lab-lesson span.muted { display: block; }
 .lab-lesson { display: flex; justify-content: space-between; gap: 12px; }
 .lab-lesson p { margin: 4px 0 0; }
+.lab-rules { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.lab-rules ol, .lab-rules ul { padding-left: 22px; margin: 8px 0; }
+.lab-rules li { margin: 4px 0; }
+.lab-rules h3, .lab-rules h4, .lab-rules h5, .lab-rules h6 { margin: 18px 0 6px; }
+.lab-rules-long { max-height: 70vh; overflow-y: auto; margin-top: 12px; padding: 4px 12px; border: 1px solid var(--line, #d9e2ec); border-radius: 8px; }
+.lab-rule-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }

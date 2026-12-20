@@ -12,7 +12,7 @@ const items = [
   { id: "r2", scope: "qnh", title: "Apple Developer als Organisation", body: "Braucht D-U-N-S-Nummer.", status: "next", due: "2026-12-05", sort: 0, source: "claude", created_at: now(), repeat: null, snoozed_until: null },
   { id: "r3", scope: "downwind", title: "Bundle-IDs auf ch.setqnh.* umstellen", body: "Vor dem öffentlichen Release, zusammen mit dem Firmen-Account.", status: "next", due: "2026-12-15", sort: 1, source: "claude", created_at: now(), repeat: null, snoozed_until: null },
   { id: "r4", scope: "downwind", title: "Logbuch-Export als PDF", body: "Wunsch aus dem Feedback.", status: "idea", due: null, sort: 0, source: "cockpit", created_at: now(), repeat: null, snoozed_until: null },
-  { id: "r5", scope: "secondseat", title: "Audio-Prototyp mit Bose A30 testen", body: "", status: "doing", due: null, sort: 0, source: "cockpit", created_at: now(), repeat: null, snoozed_until: null },
+  { id: "r5", scope: "lebensfaden", title: "Probekapitel als Buch drucken", body: "", status: "doing", due: null, sort: 0, source: "cockpit", created_at: now(), repeat: null, snoozed_until: null },
   { id: "r6", scope: "qnh", title: "Website setqnh.ch online", body: "", status: "done", due: null, sort: 0, source: "claude", created_at: now(), done_at: now(), repeat: null, snoozed_until: null },
 ];
 const linkRows = [

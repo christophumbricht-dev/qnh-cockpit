@@ -20,7 +20,7 @@ Dazu:
 - **Mini-iPhone:** Beim Aufklappen einer Social-Aufgabe zeigt ein kleines iPhone rechts daneben, um welchen Beitrag es geht (Bild bzw. Titelbild, Konto, Textanfang).
 
 ## 2. Aufgaben (Roadmap)
-- **Board** pro Bereich (QNH, Downwind, SecondSeat …) mit den Spalten Ideen · Als Nächstes · In Arbeit · Erledigt. Karten lassen sich ziehen oder mit ‹ › verschieben.
+- **Board** pro Bereich (QNH, Downwind, Lebensfaden …) mit den Spalten Ideen · Als Nächstes · In Arbeit · Erledigt. Karten lassen sich ziehen oder mit ‹ › verschieben.
 - **Fälligkeiten und wiederkehrende Aufgaben** (z. B. vierteljährlich); «Morgen» verschiebt.
 - **Fokus-Modus:** ein offener Task nach dem anderen (Erledigt ✓ · Ich fange an · Später).
 - **Claude-Anbindung:** Claude trägt Entscheide aus den Chats ein und holt deine Einträge bei jeder Sitzung ab (`npm.cmd run roadmap -- pull|add|set`).
@@ -28,7 +28,7 @@ Dazu:
 ## 3. Apps
 - **Downwind:** Übersicht mit Kennzahlen und Beta-Ziel (50 Piloten), Verlauf, Feedback, Fehler, Beta-Anmeldungen, Verifizierungen, Meldungen.
 - **Store & Builds:** App-Store- und TestFlight-Status, Bewertungen, Tester, Codemagic-Builds. Eingebaut, aber noch nicht verbunden (Anleitung `docs/store-setup.md`).
-- **SecondSeat:** Roadmap. Die App selbst ist offline und hat keinen Server.
+- **SecondSeat:** seit 20.12.2026 nicht mehr im Cockpit (`RETIRED` in `src/apps.js`), die Aufgaben bleiben in der Datenbank.
 
 ## 4. Social Media
 **Kanäle:** Instagram @fly_downwind, Instagram @leesidelab, YouTube Leeside Lab. Weitere Kanäle lassen sich hinzufügen, ebenso YouTube-Kanäle per Knopf.

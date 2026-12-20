@@ -10,7 +10,6 @@ const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 const accounts = [
   { id: "acc-dw", app_id: "downwind", platform: "instagram", handle: "fly_downwind", active: true, token_expires_at: at(41, 0) },
-  { id: "acc-ss", app_id: "secondseat", platform: "instagram", handle: "secondseat.app", active: true, token_expires_at: at(9, 0) },
   { id: "acc-li", app_id: "leesidelab", platform: "instagram", handle: "leesidelab", active: true, token_expires_at: at(50, 0) },
   { id: "acc-ly", app_id: "leesidelab", platform: "youtube", handle: "zeitkacheln", active: true, token_expires_at: null },
 ];

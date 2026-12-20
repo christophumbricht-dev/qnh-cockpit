@@ -292,7 +292,7 @@ function sheet() {
       ${socialConfigured() ? item('data-action="quick-package"', "folder", "Paket importieren", "Ordner oder ZIP mit post.json") : ""}`
     : `<h2>Menü</h2>
       ${qnhReady() ? item('data-action="go" data-value="#claude"', "chat", "An Claude", "Anweisungen, allgemein oder pro Projekt") : ""}
-      ${item('data-action="go" data-value="#apps"', "grid", "Apps", "Downwind, SecondSeat")}
+      ${item('data-action="go" data-value="#apps"', "grid", "Apps", APPS.map((a) => a.name).join(", "))}
       ${item('data-action="go" data-value="#hangar"', "folder", "Hangar", "Links und Ablage")}
       ${item('data-action="search-open"', "search", "Suchen")}
       ${item('data-action="theme"', darkNow() ? "sun" : "moon", darkNow() ? "Helles Farbschema" : "Dunkles Farbschema")}

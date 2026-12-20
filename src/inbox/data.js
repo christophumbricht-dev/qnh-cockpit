@@ -9,7 +9,7 @@ const must = (r) => { if (r.error) throw Object.assign(new Error(r.error.message
 // the projects of QNH GmbH (C:\QNH\CLAUDE.md); the key goes into the database, the name is shown
 export const PROJECTS = [
   ["general", "Allgemein"], ["leesidelab", "Leeside Lab"], ["downwind", "Downwind"], ["wolkenhof", "Flughafen Wolkenhof"],
-  ["cockpit", "Cockpit"], ["firma", "Firma (QNH GmbH)"], ["secondseat", "SecondSeat"], ["metar", "METAR & TAF Trainer"],
+  ["cockpit", "Cockpit"], ["firma", "Firma (QNH GmbH)"], ["metar", "METAR & TAF Trainer"],
   ["hotelbravo", "Hotel Bravo"], ["familycall", "FamilyCall"], ["briefing", "Briefing-Tool"], ["nachgeflogen", "Nachgeflogen"],
 ];
 export const projectName = (key) => PROJECTS.find(([k]) => k === key)?.[1] ?? key;

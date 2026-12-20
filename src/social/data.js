@@ -333,12 +333,14 @@ export async function addCompetitor(handle, note = "", platform = "youtube") {
 // null = not set up yet; labError keeps the answer of the database
 export let labError = null;
 export async function loadLab() {
-  if (DEMO) return { reels: [], channels: [], videos: [], days: [], lessons: [] };
+  if (DEMO) return { reels: [], channels: [], videos: [], days: [], lessons: [], rules: [] };
   const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);   // the latest numbers of every reel
   const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle(), "account");
-  const [channels, lessons] = await Promise.all([
+  const [channels, lessons, rules, short] = await Promise.all([
     sb().from("competitor_channels").select(COMP_COLS).eq("platform", "instagram").order("created_at"),
     sb().from("reel_lessons").select("id, created_at, source, title, body, evidence, status").order("created_at", { ascending: false }).limit(200),
+    sb().from("reel_rules").select("slug, title, updated_at").order("position"),   // long texts only when opened
+    sb().from("reel_rules").select("body").eq("slug", "kurz").maybeSingle(),
   ]);
   const err = channels.error ?? lessons.error;
   labError = err ? [err.code, err.message].filter(Boolean).join(": ") : null;
@@ -355,7 +357,12 @@ export async function loadLab() {
     reels.push(...page);
     if (page.length < 1000) break;
   }
-  return { reels, channels: channels.data, videos, days, lessons: lessons.data };
+  // rules: null = table not there yet, the rest of the page still works
+  return { reels, channels: channels.data, videos, days, lessons: lessons.data, rules: rules.error ? null : rules.data, rulesShort: short.data?.body ?? "" };
+}
+export async function loadRule(slug) {
+  if (DEMO) return "";
+  return must(await sb().from("reel_rules").select("body").eq("slug", slug).single(), "rules").body;
 }
 export async function setLessonStatus(id, status) {
   if (DEMO) return;

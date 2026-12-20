@@ -37,15 +37,6 @@ export const APPS = [
     ],
   },
   {
-    id: "secondseat",
-    name: "SecondSeat",
-    tagline: "Voice checklist",
-    color: "#0B1220",
-    logo: "/logos/secondseat.png",
-    offline: true,
-    note: "Offline-App ohne Server: In Version 1 gibt es hier keine Daten.",
-  },
-  {
     id: "lebensfaden",
     name: "Lebensfaden",
     tagline: "Lebensgeschichten als Buch",
@@ -56,6 +47,9 @@ export const APPS = [
     note: "Ziel: Muttertag 2027. Zahlen folgen, sobald die Admin-Funktionen in QNH Core stehen. Aufgaben im Tab Roadmap.",
   },
 ];
+
+// Taken out of the cockpit (Christoph 20.12.2026). Their roadmap rows stay in the database, they are only not shown.
+export const RETIRED = ["secondseat"];
 
 // QNH's own Supabase project ("QNH Core"): cockpit login gate, social media posts.
 export const QNH = {
