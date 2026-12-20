@@ -60,6 +60,10 @@ export function phaseOf(status) {
   const [n, who, label] = PHASE[status ?? "none"] ?? PHASE.none;
   return { ...STEPS[n], who, label };
 }
+// test reels (Instagram trial reels, only shown to non-followers) carry it at the start of their title
+export const isTestReel = (item) => item?.format === "reel" && /^(test|trial)[- ]reel\b/i.test(item.title ?? "");
+// the colour in the Ablauf block: a test reel that is ready is dark green (Christoph 20.12.2026), before that the step counts
+export const cellColor = (item, phase) => (phase.color === "green" && isTestReel(item) ? "trial" : phase.color);
 export const deadline = (day, step) => (DEADLINE_DAYS[step] ? addDaysIso(day, -DEADLINE_DAYS[step]) : null);
 // late: the current step should have been done by now
 export function isLate(status, day, today) {

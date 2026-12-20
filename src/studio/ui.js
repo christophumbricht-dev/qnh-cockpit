@@ -9,7 +9,7 @@ import * as data from "./data.js";
 import { canShareFiles, downloadFiles, fetchFile, fileName, sizeText } from "./save.js";
 import { CATEGORIES, MARKER_STATUS, splitFollowUps, R2_FREE_BYTES, SCOPES, STATUS, TARGETS, anchor, arrowStep, chosenPatch, fmtGB, fmtTime, isPages, keyAction, markersFor, openCount, r2Flag, r2Usage, remap, roundOrder, sceneAt, sceneJump, sortMarkers } from "./logic.js";
 import { WEEKPLAN, WEEK_DAYS, addDaysIso, mondayOf } from "../social/weekplan.js";
-import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, christophsTurn, deadline, inPipeline, isLate, phaseOf, pipelineBlock } from "./pipeline.js";
+import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock } from "./pipeline.js";
 
 const CHANNEL_NAME = { "leesidelab/instagram": "Leeside · Instagram", "leesidelab/youtube": "Zeitkacheln · YouTube", "downwind/instagram": "Downwind · Instagram", "wolkenhof/youtube": "Wolkenhof · YouTube", "airspaceunfolded/youtube": "Airspace Unfolded · YouTube" };
 const FORMAT_NAME = { video_long: "Langes Video", reel: "Reel", short: "Short", carousel: "Karussell", image: "Bild", story: "Story" };
@@ -202,16 +202,16 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       const tip = d.off ? `${dm(d.date)} · nichts geplant (N/A)` : `${dm(d.date)} · ${d.items.length ? FORMAT_NAME[d.items[0].format] ?? "" : d.slot ? `geplant: ${d.slot.format}` : "frei"}\nSchritt ${d.phase.n} ${d.phase.name}: ${d.phase.label}${d.items.map((i) => `\n${i.title}`).join("")}${d.late ? "\nim Verzug" : ""}`;
       const attrs = it ? `data-action="st-open" data-id="${esc(it.id)}"` : `data-action="st-day" data-channel="${esc(channel)}" data-value="${esc(d.date)}"`;
       if (d.entries.length > 1) return `<div class="pl-stack${d.date === t ? " today" : ""}">${d.entries.map(entry(d)).join("")}</div>`;
-      return `<button class="pl-cell pl-${d.phase.color}${d.late ? " pl-late" : ""}${d.date === t ? " today" : ""}${d.items.length ? "" : " pl-free"}${d.off ? " pl-off" : ""}" ${attrs} title="${esc(tip)}" aria-label="${esc(tip)}">${d.off ? "N/A" : who}</button>`;
+      return `<button class="pl-cell pl-${cellColor(it, d.phase)}${d.late ? " pl-late" : ""}${d.date === t ? " today" : ""}${d.items.length ? "" : " pl-free"}${d.off ? " pl-off" : ""}" ${attrs} title="${esc(tip)}" aria-label="${esc(tip)}">${d.off ? "N/A" : who}</button>`;
     };
     // two or more posts on a day: one field each, one below the other, each opens its own post
     const entry = (d) => ({ item: i, phase: p, late }) => {
       const time = postTime(i.social_post_id);
       const hm = time ? new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }).format(new Date(time)) : "";
-      const tip = `${dm(d.date)}${hm ? ` ${hm}` : ""} · ${FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
-      return `<button class="pl-cell pl-${p.color}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
+      const tip = `${dm(d.date)}${hm ? ` ${hm}` : ""} · ${isTestReel(i) ? "Test-Reel" : FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
+      return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
     };
-    const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ");
+    const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ") + ` <span class="pl-key pl-trial"></span> Test-Reel bereit`;
     return `<section class="card pl-block"><div class="blk-head"><b>Ablauf: Idee → Entwurf → Video → Feinschliff</b>
         <button class="btn ghost" data-action="st-block" data-value="-28" aria-label="4 Wochen zurück">‹</button><span>4 Wochen ab ${esc(dm(monday))}</span><button class="btn ghost" data-action="st-block" data-value="28" aria-label="4 Wochen vor">›</button></div>
       ${rows.map((r) => `<p class="st-ch">${esc(CHANNEL_NAME[r.channel] ?? r.channel)} · ${esc(r.label)}</p><div class="blk-grid"><span></span>${WEEK_DAYS.map((d) => `<span class="blk-dow">${d}</span>`).join("")}<span class="blk-dow">Woche</span>

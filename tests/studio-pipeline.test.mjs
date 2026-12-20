@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCK_ROWS, inPipeline, afterNewVersion, afterReview, christophsTurn, deadline, isLate, phaseOf, pipelineBlock } from "../src/studio/pipeline.js";
+import { BLOCK_ROWS, inPipeline, afterNewVersion, afterReview, cellColor, christophsTurn, deadline, isLate, phaseOf, pipelineBlock } from "../src/studio/pipeline.js";
 
 test("phaseOf: step, colour and whose turn", () => {
   assert.deepEqual([phaseOf(null).n, phaseOf(null).color, phaseOf(null).who], [1, "grey", "claude"]);
@@ -126,4 +126,14 @@ test("Airspace Unfolded has its own row in the Ablauf block: start Sunday 15.11.
   assert.equal(row.weeks[1].count, 1);
   assert.deepEqual(row.weeks[1].days.map((d) => d.off), [true, false, true, false, false, false, false]);
   assert.equal(row.weeks[1].late, false);
+});
+
+test("cellColor: a ready test reel is dark green, an unfinished one keeps its step", () => {
+  const reel = (title, status, format = "reel") => cellColor({ title, format }, phaseOf(status));
+  assert.equal(reel("Test-Reel: Andermatt", "approved"), "trial");
+  assert.equal(reel("Trial Reel: 180° or 90°?", "approved"), "trial");
+  assert.equal(reel("Test-Reel: Andermatt", "work"), "yellow");
+  assert.equal(reel("Go-around", "approved"), "green");
+  assert.equal(reel("Test-Reel: Andermatt", "approved", "story"), "green");
+  assert.equal(cellColor(undefined, phaseOf(null)), "grey");
 });

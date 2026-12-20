@@ -1114,7 +1114,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .st-thumbpick.on { border-color: var(--brand); }
 
 /* YouTube-Ablauf (src/studio/pipeline.js): grey idea, blue draft, orange video, yellow polish, green ready, red = late */
-:root { --pl-grey: #bcccdc; --pl-blue: #4dabf7; --pl-orange: #ff922b; --pl-yellow: #fcc419; --pl-green: #40c057; --pl-late: #e03131; }
+:root { --pl-grey: #bcccdc; --pl-blue: #4dabf7; --pl-orange: #ff922b; --pl-yellow: #fcc419; --pl-green: #40c057; --pl-trial: #1b6e33; --pl-late: #e03131; }
 .pl-block { margin-bottom: 14px; }
 .pl-block .blk-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .pl-block .st-ch { margin: 10px 0 6px; }
@@ -1123,6 +1123,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-cell.today { outline: 2px solid var(--brand); outline-offset: 2px; }
 .pl-grey { background: var(--pl-grey); } .pl-blue { background: var(--pl-blue); } .pl-orange { background: var(--pl-orange); }
 .pl-yellow { background: var(--pl-yellow); } .pl-green { background: var(--pl-green); }
+.pl-trial { background: var(--pl-trial); }
 .pl-cell.pl-late { box-shadow: inset 0 0 0 3px var(--pl-late); }
 .pl-you { position: absolute; inset: auto 3px 3px auto; background: #fff; border-radius: 99px; padding: 2px 4px; font-size: 10px; }
 .pl-key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-left: 8px; vertical-align: middle; }
