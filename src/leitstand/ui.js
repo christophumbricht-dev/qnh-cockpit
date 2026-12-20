@@ -11,8 +11,8 @@ export const PAGES = [["", "Netz"], ["woche", "Diese Woche"], ["routinen", "Rout
 const C = [625, 440];
 const HUB = {
   leeside: { name: ["Leeside", "Lab"], x: 400, y: 262, c: "#0E9AB0", bg: "#DDF5F8", slots: [[400, 100], [205, 100], [110, 182], [110, 264], [110, 346]] },
-  apps: { name: ["Apps"], x: 850, y: 262, c: "#E08A00", bg: "#FFF1D6", slots: [[850, 100], [1045, 100], [1130, 182], [1130, 264]] },
-  firma: { name: ["Firma"], x: 965, y: 470, c: "#3E9B4F", bg: "#E3F5E3", slots: [[1145, 375], [1150, 470], [1145, 565]] },
+  apps: { name: ["Apps"], x: 850, y: 262, c: "#E08A00", bg: "#FFF1D6", slots: [[655, 100], [850, 100], [1045, 100], [1130, 182], [1130, 264]] },
+  firma: { name: ["Firma"], x: 965, y: 470, c: "#3E9B4F", bg: "#E3F5E3", slots: [[1145, 352], [1150, 426], [1150, 500], [1145, 574]] },
   memory: { name: ["Gedächtnis"], x: 285, y: 500, c: "#8257C9", bg: "#EEE6FB", slots: [[100, 446], [100, 512], [100, 578]] },
   skills: { name: ["Skills"], x: 455, y: 672, c: "#E0568A", bg: "#FDE6EF", slots: [[150, 680], [190, 762], [375, 815], [565, 815]] },
   helpers: { name: ["Helfer"], x: 800, y: 672, c: "#2F6FD6", bg: "#E2ECFD", slots: [] },
@@ -23,7 +23,7 @@ const dot = (color) => `<span class="leit-dot" style="background:${color}"></spa
 const dm = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.`;
 const named = (c, short) => `${c.no ? `${String(c.no).padStart(2, "0")} · ` : ""}${(short && c.short) || c.title}`;
 
-export function createLeitstand({ S, render, errorText, lanes, bills }) {
+export function createLeitstand({ S, render, errorText, lanes, bills, apps = () => [] }) {
   S.leit = { page: "", loading: false, snap: undefined, weeks: undefined, error: null, weekError: null, dialog: null, kind: "", q: "", goal: readGoal() };
   const st = () => S.leit;
   const data = () => st().snap?.data ?? null;
@@ -53,10 +53,12 @@ export function createLeitstand({ S, render, errorText, lanes, bills }) {
     const d = data(), out = [];
     const add = (hub, i, card) => { const p = HUB[hub].slots[i]; if (p) out.push({ hub, x: p[0], y: p[1], ...card }); };
     const chat = (c) => ({ title: named(c, true), full: named(c), sub: STATE[c.state].label, color: STATE[c.state].color, pulse: c.state === "work" || c.state === "render", hot: c.state === "wait", go: ["leit-chat", c.id] });
-    for (const hub of ["leeside", "apps"]) gridChats(hub, HUB[hub].slots.length).forEach((c, i) => add(hub, i, chat(c)));
+    // the apps of the cockpit stand first, also when no chat works on them
+    const own = apps().map((a) => ({ title: a.name, sub: a.sub, go: ["go", `#${a.id}`] }));
+    for (const [hub, first] of [["leeside", []], ["apps", own]]) [...first, ...gridChats(hub, HUB[hub].slots.length - first.length).map(chat)].forEach((c, i) => add(hub, i, c));
     const n = bills();
     const firm = n ? [{ title: "Finanzen", sub: `${n} ${n === 1 ? "Rechnung" : "Rechnungen"}`, color: STATE.wait.color, hot: true, go: ["go", "#finanzen"] }] : [];
-    gridChats("firma", 3 - firm.length).forEach((c) => firm.push(chat(c)));
+    gridChats("firma", HUB.firma.slots.length - firm.length).forEach((c) => firm.push(chat(c)));
     firm.forEach((c, i) => add("firma", i, c));
     if (d) KINDS.forEach(([id, label], i) => add("memory", i, { title: `${label} · ${d.memory.filter((m) => m.kind === id).length}`, go: ["leit-kind", id] }));
     (d?.skills ?? []).slice(0, 4).forEach((s, i) => add("skills", i, { title: s.name, sub: s.uses ? `${s.uses} Mal gebraucht` : "nicht gebraucht", go: ["leit-skill", i] }));
@@ -91,6 +93,8 @@ export function createLeitstand({ S, render, errorText, lanes, bills }) {
   const row = (action, value, color, title, sub, hot) => `<button class="leit-row${hot ? " hot" : ""}" data-action="${action}" data-value="${esc(value)}">${color ? dot(color) : ""}<span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i aria-hidden="true">›</i></button>`;
   const chatRow = (c) => row("leit-chat", c.id, STATE[c.state].color, named(c), `${STATE[c.state].label} · ${relTime(c.at)}`, c.state === "wait");
 
+  const appRows = () => apps().map((a) => row("go", `#${a.id}`, "", a.name, a.sub)).join("");
+
   // phone: the same areas as lists
   function lists() {
     const d = data();
@@ -98,7 +102,8 @@ export function createLeitstand({ S, render, errorText, lanes, bills }) {
     const part = (id, body) => `<section class="leit-grp" style="background:${HUB[id].bg}"><h2>${HUB[id].name.join(" ")}</h2>${body}</section>`;
     const groups = ["leeside", "apps", "firma"].map((id) => {
       const all = chats().filter((c) => c.group === id);
-      return all.length ? part(id, all.slice(0, 5).map(chatRow).join("") + (all.length > 5 ? `<button class="leit-more" data-action="leit-hub" data-value="${id}">Alle ${all.length} zeigen</button>` : "")) : "";
+      const own = id === "apps" ? appRows() : "";
+      return all.length || own ? part(id, own + all.slice(0, 5).map(chatRow).join("") + (all.length > 5 ? `<button class="leit-more" data-action="leit-hub" data-value="${id}">Alle ${all.length} zeigen</button>` : "")) : "";
     }).join("");
     return `<div class="leit-lists">${groups}
       ${part("memory", KINDS.map(([id, l]) => row("leit-kind", id, "", `${l} · ${d.memory.filter((m) => m.kind === id).length}`)).join(""))}
@@ -175,7 +180,7 @@ export function createLeitstand({ S, render, errorText, lanes, bills }) {
     } else if (g.type === "hub") {
       title = hub.name.join(" ");
       body = g.hub === "skills" ? (d?.skills ?? []).map((s, i) => row("leit-skill", i, "", s.name, s.text)).join("") : g.hub === "helpers" ? (d?.helpers ?? []).map((s, i) => row("leit-helper", i, "", s.name, s.text)).join("")
-        : chats().filter((c) => c.group === g.hub).map(chatRow).join("");
+        : (g.hub === "apps" ? appRows() : "") + chats().filter((c) => c.group === g.hub).map(chatRow).join("");
       body ||= "<p>Hier ist gerade nichts.</p>";
     } else if (g.type === "wait") {
       const l = lanes();

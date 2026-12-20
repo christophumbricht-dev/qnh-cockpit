@@ -72,7 +72,8 @@ const studio = createStudio({ S, render: (force) => render(force), toast: (t) =>
   } });
 const scopeBadge = (id) => appBadge(id === "qnh" ? { name: "QNH", color: "#0B7285" } : appById(id) ?? { name: id, color: "#627d98" });
 const finance = createFinance({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: () => SCOPES, scopeBadge });
-const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toast(t), errorText, lanes: () => agenda(), bills: () => (financeConfigured() ? finance.badge() : 0) });
+const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toast(t), errorText, lanes: () => agenda(), bills: () => (financeConfigured() ? finance.badge() : 0),
+  apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : "App-Seite öffnen" })) });
 const app = () => appById(S.appId);
 const live = (a) => !a.offline && api.configured(a);
 const GLOBAL_TABS = ["today", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];

@@ -117,6 +117,7 @@ Finanzen (`#finanzen`, `src/finance/`): migration `20261021100000_finance.sql` (
 - Net of all Claude chats, week against week, routines, notes, goal calculator. Always light (Christoph chose the pale sketch). Code: `src/leitstand/` (`logic.js` pure, `data.js`, `ui.js`, `demo.js`), tests `tests/leitstand.test.mjs`.
 - Data: table `leitstand` (migration `20261220230000_leitstand.sql`), one row, overwritten every 5 minutes by `scripts/leitstand.mjs`. It runs inside `studio-worker.mjs` (Windows task «QNH Studio-Lauf») with that sign-in. It reads only: the chat list of the Claude app, `MEMORY.md`, scheduled tasks, the graphics card lock. `node scripts/leitstand.mjs` shows the snapshot without uploading.
 - This repo is public: short names, groups, skills, routines and the goal stand in `C:\QNH\01_Firma\leitstand.json`, never in the code or the demo.
+- «Apps» shows the apps of `src/apps.js` first, also without a chat; a click opens the app page. Katana-Simulator, Ausbildungs-App and Küchenwagen are no apps: they hang at «Firma» (Christoph 20.12.2026).
 - Chat numbers: each working chat has one in its title («43 · A380-Reel»). A new chat gets the next free number (printed by `node scripts/leitstand.mjs`); a number is never given twice.
 
 ## Digital Studio (#studio)
