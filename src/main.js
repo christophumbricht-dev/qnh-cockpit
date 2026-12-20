@@ -5,17 +5,17 @@ import { esc, relTime, shortDate, num, sourceLabel, errorText } from "./format.j
 import { bucket, chartSvg, periodLabel, sparkSvg } from "./charts.js";
 import { search, greeting, firstName } from "./search.js";
 import { createSocial } from "./social/ui.js";
-import { socialConfigured } from "./social/data.js";
+import { loadPulse, metaTokenExpiry, socialConfigured } from "./social/data.js";
+import { followerPulse, yesterdaysReels } from "./social/lab.js";
+import { fmtViews } from "./social/competitors.js";
 import { formatZurich, isPlaceholder } from "./social/validate.js";
 import { createQnh } from "./qnh/ui.js";
 import { qnhReady } from "./qnh/data.js";
 import { createStore } from "./store/ui.js";
 import { createStudio } from "./studio/ui.js";
-import { createInbox } from "./inbox/ui.js";
 import { createFinance } from "./finance/ui.js";
 import { financeConfigured } from "./finance/data.js";
-import { billDue, money, moneyList, monthlyTotals, owedPrivately, sumBy, upcoming, zurichToday } from "./finance/calc.js";
-import { isOpen } from "./social/inbox.js";
+import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
 import { LANES, buildAgenda, isoWeek, laneForDate, needsYou } from "./today.js";
 
@@ -56,7 +56,6 @@ const qnh = createQnh({ S, render: () => render(), toast: (t) => toast(t), error
 const store = createStore({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const social = createSocial({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, appName: (id) => appById(id)?.name ?? id,
   appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id) });
-const inbox = createInbox({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const studio = createStudio({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, approvePost: (id, patch, mediaKey) => social.approvePost(id, patch, mediaKey),
   handleFor: (channel) => { const [app, platform] = channel.split("/"); const a = S.social?.value?.accounts?.find((x) => x.app_id === app && x.platform === platform); return a?.handle || app; },
   // air time of a studio item's Social post: the order of two posts on one day in the Ablauf block
@@ -121,19 +120,22 @@ function ensureData(force = false) {
   S.lastLoad = Date.now();
   for (const a of APPS) {
     if (!live(a) || !S.users[a.id]) continue;
-    // small and cheap: feed the sidebar badges and "Heute" on every page
+    // small and cheap: feed the sidebar badges and «Für dich» on every page
     load(a, "stats", () => api.stats(a), force);
     if (a.tabs.includes("verify")) load(a, "verify", () => api.verificationQueue(a), force);
     if (a.tabs.includes("reports")) load(a, "reports", () => api.reports(a), force);
-    if (S.tab === "today" || (S.tab === "overview" && a.id === S.appId)) load(a, "trend30", () => api.timeseries(a, 30), force);
+    if (S.tab === "apps" || (S.tab === "overview" && a.id === S.appId)) load(a, "trend30", () => api.timeseries(a, 30), force);
   }
   if (socialConfigured() && (api.DEMO || S.users[QNH.id])) social.load(force);
   if (qnhReady() && (api.DEMO || S.users[QNH.id])) {
     qnh.load(force);
     studio.load(force);
-    inbox.load(force);
     store.load(APPS, force);
     if (financeConfigured()) finance.load(force);
+    if (S.tab === "today" && socialConfigured()) load(QNH, "pulse", async () => {
+      const [pulse, tokenEnds] = await Promise.all([loadPulse(), metaTokenExpiry()]);
+      return { ...pulse, tokenEnds };
+    }, force);
   }
   const a = app();
   if (!isAppPage() || !a || !S.users[a.id]) return;
@@ -149,17 +151,13 @@ function route() {
   const a = first && first !== QNH.id ? appById(first) : null;
   if (first === "social") {
     S.tab = "social";
-    S.social.byTopic = second === "themen"; // Social → Themen: same posts, grouped by topic
     if (second === "kommentare") social.setMode("comments");
-    else if (second === "bei-anderen") social.setMode("outreach");
-    else if (second === "konkurrenz") social.setMode("competitors");
-    else if (second === "reel-labor") social.setMode("lab");
+    // old links: «Bei anderen» and «Konkurrenz» live in the Reel-Labor now, «Themen» is gone (20.12.2026)
+    else if (["reel-labor", "bei-anderen", "konkurrenz"].includes(second)) social.setMode("lab");
     else if (second === "wochenplan") { location.replace("#studio"); return; }   // the week plan is the Ablauf in the studio now
-    else if (second === "themen") { S.social.filter = "all"; social.setMode("list"); }
     else S.social.filter = second && [...APPS, ...BRANDS].some((b) => b.id === second) ? second : "all"; // a channel from the sidebar, else all
   }
   else if (first === "studio") { S.tab = "studio"; studio.setItemFromRoute(second || null); }
-  else if (first === "claude") { S.tab = "claude"; inbox.setScopeFromRoute(second || null); }
   else if (first === "apps") S.tab = "apps";
   else if (first === "roadmap") S.tab = "roadmap-all";
   else if (first === "hangar") S.tab = "hangar";
@@ -212,7 +210,7 @@ function initials() {
 }
 
 // Desktop: dark sidebar (work · apps · social channels · Hangar). Phone: the same items as a bottom bar with five
-// slots (Heute, Aufgaben, Apps, Social, Finanzen); Hangar, search and settings sit behind the initials up top.
+// slots (Für dich, Aufgaben, Social, Studio, Finanzen); Hangar, search and settings sit behind the initials up top.
 function shell() {
   const lanes = agenda();
   const todoCount = needsYou(lanes);
@@ -223,26 +221,23 @@ function shell() {
     return navItem(`#${a.id}`, isAppPage() && S.appId === a.id, appBadge(a), a.name, n, "desk-only", ` style="--app:${esc(a.color)}"`);
   }).join("");
   const channels = socialConfigured() ? (S.social?.value?.accounts ?? []).filter((x) => x.active !== false) : [];
-  const channelItems = channels.map((c) => `<a class="nav-sub desk-only${S.tab === "social" && !S.social.byTopic && S.social.filter === c.app_id ? " on" : ""}" href="#social/${esc(c.app_id)}">${icon(c.platform === "youtube" ? "play" : "camera")}<span class="nav-label">${esc(c.platform === "youtube" ? c.handle || appById(c.app_id)?.name || "YouTube" : `@${c.handle}`)}</span></a>`).join("");
+  const channelItems = channels.map((c) => `<a class="nav-sub desk-only${S.tab === "social" && S.social.filter === c.app_id ? " on" : ""}" href="#social/${esc(c.app_id)}">${icon(c.platform === "youtube" ? "play" : "camera")}<span class="nav-label">${esc(c.platform === "youtube" ? c.handle || appById(c.app_id)?.name || "YouTube" : `@${c.handle}`)}</span></a>`).join("");
   const finBadge = financeConfigured() ? finance.badge() : 0;
   return `<div class="shell"${S.sheet ? " inert" : ""}>
     <aside class="side" aria-label="Navigation">
-      <a href="#" class="brand" aria-label="QNH Cockpit – Heute">${logo()}<span>QNH <b>Cockpit</b></span></a>
+      <a href="#" class="brand" aria-label="QNH Cockpit – Für dich">${logo()}<span>QNH <b>Cockpit</b></span></a>
       <button class="search-btn" data-action="search-open">${icon("search")}<span>Suchen</span><kbd>Ctrl K</kbd></button>
       <nav class="side-nav">
-        ${navItem("#", S.tab === "today", icon("home"), "Heute", todoCount, lanes.now.length ? "hot" : "")}
+        ${navItem("#", S.tab === "today", icon("home"), "Für dich", todoCount, lanes.now.length ? "hot" : "")}
         ${qnhReady() ? navItem("#roadmap", S.tab === "roadmap-all", icon("tasks"), "Aufgaben", 0) : ""}
-        ${qnhReady() ? navItem("#claude", S.tab === "claude", icon("chat"), "An Claude", inbox.openCount(), "desk-only") : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "desk-only hot") : ""}
         <p class="side-label">Apps</p>
         ${appItems}
         ${qnhReady() && socialConfigured() ? `<p class="side-label">Social</p>
-          ${navItem("#social", S.tab === "social" && !S.social.byTopic && (!channels.length || S.social.filter === "all"), icon("chat"), [channels.length ? "Alle Kanäle" : "Social", "Social"], social.badge())}
-          ${navItem("#social/themen", S.tab === "social" && !!S.social.byTopic, icon("grid"), "Themen", 0, "desk-only")}
+          ${navItem("#social", S.tab === "social" && (!channels.length || S.social.filter === "all"), icon("chat"), [channels.length ? "Alle Kanäle" : "Social", "Social"], social.badge())}
           ${navItem("#studio", S.tab === "studio", icon("play"), "Studio", studio.badge())}
           ${channelItems}` : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "phone-only hot") : ""}
-        ${qnhReady() ? navItem("#hangar", S.tab === "hangar", icon("folder"), "Hangar", 0, "desk-only nav-bottom") : ""}
       </nav>
       <div class="side-foot">
         <span class="avatar-chip" aria-hidden="true">${esc(initials())}</span>
@@ -285,13 +280,11 @@ function sheet() {
   const item = (attrs, ico, label, sub = "") => `<button class="sheet-item" ${attrs}>${icon(ico)}<span><b>${esc(label)}</b>${sub ? `<span class="muted small">${esc(sub)}</span>` : ""}</span></button>`;
   const body = S.sheet === "new"
     ? `<h2>Neu</h2>
-      ${item('data-action="go" data-value="#claude"', "chat", "Anweisung an Claude", "Claude erledigt es im Hintergrund")}
       ${item('data-action="quick-task"', "tasks", "Aufgabe", "in die Roadmap")}
       ${financeConfigured() ? item('data-action="quick-bill"', "wallet", "Rechnung erfassen", "PDF oder Foto, QR-Rechnung wird gelesen") : ""}
       ${socialConfigured() && S.social?.value?.accounts?.length ? item('data-action="go-new-post"', "chat", "Beitrag", "Instagram oder YouTube") : ""}
       ${socialConfigured() ? item('data-action="quick-package"', "folder", "Paket importieren", "Ordner oder ZIP mit post.json") : ""}`
     : `<h2>Menü</h2>
-      ${qnhReady() ? item('data-action="go" data-value="#claude"', "chat", "An Claude", "Anweisungen, allgemein oder pro Projekt") : ""}
       ${item('data-action="go" data-value="#apps"', "grid", "Apps", APPS.map((a) => a.name).join(", "))}
       ${item('data-action="go" data-value="#hangar"', "folder", "Hangar", "Links und Ablage")}
       ${item('data-action="search-open"', "search", "Suchen")}
@@ -330,9 +323,6 @@ function pageHead() {
   }
   if (S.tab === "finance") {
     return `<header class="page-head"><div class="ph-title">${icon("wallet", "ph-icon")}<div><h1>Finanzen</h1><p class="muted">Kosten, Abos und Rechnungen – bezahlt wird im E-Banking, hier behältst du den Überblick.</p></div></div></header>`;
-  }
-  if (S.tab === "claude") {
-    return `<header class="page-head"><div class="ph-title">${icon("chat", "ph-icon")}<div><h1>An Claude</h1><p class="muted">Sag Claude, was zu tun ist, allgemein oder für ein Projekt. Claude arbeitet im Hintergrund am Gaming-PC und antwortet hier.</p></div></div></header>`;
   }
   if (S.tab === "studio") {
     return `<header class="page-head"><div class="ph-title">${icon("play", "ph-icon")}<div><h1>Digital Studio</h1><p class="muted">Jeder Beitrag höchstens zweimal ansehen: Marker setzen, dann freigeben.</p></div></div></header>`;
@@ -378,15 +368,14 @@ function tileValue(a, t, stats) {
 function view() {
   if (S.tab === "today") return todayView();
   if (S.tab === "social") return social.view();
-  if (S.tab === "claude") return api.DEMO || S.users[QNH.id] ? inbox.view() : `<p class="note">Bei QNH Core anmelden (Seite «Heute»).</p>`;
-  if (S.tab === "studio") return api.DEMO || S.users[QNH.id] ? studio.view() : `<p class="note">Für das Studio bei QNH Core anmelden (Seite «Heute»).</p>`;
+  if (S.tab === "studio") return api.DEMO || S.users[QNH.id] ? studio.view() : `<p class="note">Für das Studio bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (S.tab === "roadmap-all") return qnh.roadmapView(null);
   if (S.tab === "hangar") return qnh.hangarView();
   if (S.tab === "apps") return `<div class="app-cards apps-page">${APPS.map(appCard).join("")}</div>`;
-  if (S.tab === "finance") return api.DEMO || S.users[QNH.id] ? finance.view() : `<p class="note">Für die Finanzen bei QNH Core anmelden (Seite «Heute»).</p>`;
+  if (S.tab === "finance") return api.DEMO || S.users[QNH.id] ? finance.view() : `<p class="note">Für die Finanzen bei QNH Core anmelden (Seite «Für dich»).</p>`;
   const a = app();
   if (S.tab === "roadmap") return qnh.roadmapView(a.id);
-  if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Heute»).</p>`;
+  if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (a.offline) return `<section class="card calm-card">${icon("plane", "calm-icon")}<div><h2>${esc(a.offlineTitle ?? "Offline-App")}</h2><p class="muted">${esc(a.note)}</p></div></section>`;
   if (!api.configured(a)) return `<p class="note">Supabase-Adresse und Schlüssel fehlen in <code>.env</code>.</p>`;
   if (!S.users[a.id]) return `<section class="card">${loginForm(a)}</section>`;
@@ -400,7 +389,7 @@ function view() {
   return "";
 }
 
-// ---- "Heute": what needs you, then the numbers ---------------------------------
+// ---- «Für dich»: what waits for Christoph, the next posts, yesterday's reels ----------------
 
 // «2 Dinge brauchen dich jetzt, 4 sind für heute. Der Rest kann warten.»
 function leadLine(lanes) {
@@ -427,12 +416,13 @@ function todos(a) {
   for (const t of a.stats ?? []) {
     if (!t.list) continue;
     const v = tileValue(a, t, s);
-    if (v > 0) out.push({ app: a, tone: "alert", lane: "today", n: v, label: `${v} ${v === 1 && t.one ? t.one : t.label}`, href: `#${a.id}/${t.tab}` });
+    if (v > 0) out.push({ app: a, tone: "alert", lane: "today", waits: true, n: v, label: `${v} ${v === 1 && t.one ? t.one : t.label}`, href: `#${a.id}/${t.tab}` });
   }
   return out;
 }
 
-// Social on «Heute»: broken posts and drafts that would miss their time first, the rest by date
+// Social on «Für dich»: broken posts, approvals (drafts that would miss their time first) and what he does by hand.
+// Missing videos and open comments are on the Social page, they do not wait for him here.
 function socialItems(today) {
   const v = S.social?.value;
   if (!v) return [];
@@ -444,21 +434,16 @@ function socialItems(today) {
   for (const p of v.posts.filter((x) => x.status === "failed")) {
     out.push({ key: `post:${p.id}`, lane: "now", tone: "alert", title: `Beitrag mit Fehler: «${first(p)}»`, sub: p.last_error?.slice(0, 120), where: where(p), scope: acc(p)?.app_id, href: "#social" });
   }
-  // placeholders hold a day until the video exists: a reminder 3 days ahead, not part of «Freigabe»
-  for (const p of v.posts.filter((x) => x.status === "draft" && isPlaceholder(x) && x.scheduled_at && new Date(x.scheduled_at).getTime() < now + 3 * 864e5)) {
-    out.push({ key: `ph:${p.id}`, lane: "now", tone: "alert", title: `Video fehlt noch: «${first(p).replace(/^PLATZHALTER · /, "")}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social" });
-  }
   const drafts = v.posts.filter((p) => p.status === "draft" && !isPlaceholder(p));
-  const urgent = drafts.filter((p) => p.scheduled_at && new Date(p.scheduled_at).getTime() < now + 864e5);
+  const at = (p) => (p.scheduled_at ? new Date(p.scheduled_at).getTime() : null);
+  const missed = drafts.filter((p) => at(p) !== null && at(p) < now - 864e5); // one line, not one row each
+  const urgent = drafts.filter((p) => at(p) !== null && at(p) >= now - 864e5 && at(p) < now + 864e5);
   for (const p of urgent) {
     out.push({ key: `draft:${p.id}`, lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${first(p)}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social" });
   }
-  const rest = drafts.length - urgent.length;
+  const rest = drafts.length - urgent.length - missed.length;
   if (rest) out.push({ key: "drafts", lane: "week", tone: "info", title: `${rest} Entw${rest === 1 ? "urf wartet" : "ürfe warten"} auf Freigabe`, sub: "Social → Freigabe-Runde", where: "Social", href: "#social" });
-  const comments = social.commentCount();
-  if (comments) out.push({ key: "comments", lane: "today", tone: "info", title: `${comments} Kommentar${comments === 1 ? " wartet" : "e warten"} auf Antwort`, where: "Social", href: "#social/kommentare" });
-  const outreach = social.outreachCount();
-  if (outreach) out.push({ key: "outreach", lane: "today", tone: "info", title: `${outreach} Kommentar-Vorschl${outreach === 1 ? "ag" : "äge"} für andere Accounts`, sub: "kopieren, in Instagram posten, abhaken", where: "Social", href: "#social/bei-anderen" });
+  if (missed.length) out.push({ key: "missed", lane: "week", tone: "info", title: `${missed.length} ${missed.length === 1 ? "Entwurf hat seinen Termin" : "Entwürfe haben ihren Termin"} verpasst`, sub: "neu einplanen oder streichen", where: "Social", href: "#social" });
   for (const p of v.posts) {
     if (!social.todoOpen(p.todo)) continue;
     const task = social.todoFirstOpen(p.todo).slice(0, 90);
@@ -470,7 +455,7 @@ function socialItems(today) {
     }
     if (!["draft", "approved"].includes(p.status) || !p.scheduled_at) continue;
     const day = zurichToday(new Date(p.scheduled_at));
-    const lane = laneForDate(day, today, { weekDays: 2 });
+    const lane = laneForDate(day, today, { weekDays: 0 });
     if (!lane) continue;
     out.push({ key: `hand:${p.id}`, lane, tone: "info", date: day, title: `Von Hand: ${task}`, sub: `${where(p)} · ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social", checklist: p.id, progress: social.todoProgress(p.todo) });
   }
@@ -482,35 +467,20 @@ function socialItems(today) {
   return out;
 }
 
-// everything for «Heute», in lanes (src/today.js)
+// everything for «Für dich», in lanes (src/today.js): approvals, due bills, real faults (Christoph 20.12.2026).
+// Roadmap tasks stay on «Aufgaben», feedback and beta sign-ups on the page of the app.
 function agenda() {
   const today = zurichToday();
   const items = [];
-  for (const a of APPS) for (const t of todos(a)) items.push({ key: `app:${a.id}:${t.href}:${t.label}`, lane: t.lane ?? "today", tone: t.tone, title: t.label, where: a.name, scope: a.id, href: t.href });
-  for (const t of store.todos(APPS)) items.push({ key: `store:${t.app.id}:${t.label}`, lane: t.tone === "alert" ? "now" : "today", tone: t.tone, title: t.label, where: t.app.name, scope: t.app.id, href: t.href });
-  items.push(...socialItems(today), ...qnh.agenda(today));
-  if (qnhReady()) items.push(...studio.agenda(), ...inbox.agenda());
+  for (const a of APPS) for (const t of todos(a)) if (t.lane === "now" || t.waits) items.push({ key: `app:${a.id}:${t.href}:${t.label}`, lane: t.lane ?? "today", tone: t.tone, title: t.label, where: a.name, scope: a.id, href: t.href });
+  for (const t of store.todos(APPS)) if (t.tone === "alert" || t.waits) items.push({ key: `store:${t.app.id}:${t.label}`, lane: t.tone === "alert" ? "now" : "today", tone: t.tone, title: t.label, where: t.app.name, scope: t.app.id, href: t.href });
+  items.push(...socialItems(today));
+  if (qnhReady()) items.push(...studio.agenda());
+  const ends = S.data[`${QNH.id}:pulse`]?.value?.tokenEnds;
+  const left = ends ? Math.floor((Date.parse(ends) - Date.now()) / 864e5) : null;
+  if (left !== null && left < 14) items.push({ key: "meta-token", lane: left < 3 ? "now" : "week", tone: "alert", title: `Facebook-Zugang für die Reel-Zahlen läuft in ${Math.max(left, 0)} Tagen ab`, sub: "erneuern: docs/social-outreach.md, Schritt 5", where: "Social", href: "#social/reel-labor" });
   if (financeConfigured()) items.push(...finance.agenda(today));
   return buildAgenda(items);
-}
-
-// "Als Nächstes": the first task of the focus order – done, tomorrow, or into focus mode
-function nextCard() {
-  const t = qnh.nextTask();
-  if (!t) return "";
-  const sc = qnh.scopeOf(t.scope);
-  const late = t.due && t.due < zurichToday();
-  const steps = String(t.body ?? "").split("\n").map((l) => l.match(/^\s*([-•*]|\[[ x]?\])\s+(.*)$/i)).filter(Boolean).map((m) => ({ text: m[2], done: /^\[x\]$/i.test(m[1]) }));
-  return `<section class="next-card" style="--app:${esc(sc.color)}" aria-labelledby="next-title">
-    <span class="next-eyebrow">Als Nächstes · ${esc(sc.name)}</span>
-    <h2 id="next-title">${esc(t.title)}</h2>
-    ${t.due ? `<span class="next-due${late ? " late" : ""}">${late ? "überfällig" : `bis ${esc(new Date(`${t.due}T12:00:00`).toLocaleDateString("de-CH"))}`}</span>` : ""}
-    ${steps.length ? `<ul class="next-steps">${steps.slice(0, 4).map((x) => `<li${x.done ? ' class="done"' : ""}>${esc(x.text)}</li>`).join("")}</ul>${steps.length > 4 ? `<span class="next-more">+ ${steps.length - 4} weitere</span>` : ""}` : ""}
-    <div class="next-actions">
-      <button class="btn" data-action="rm-done" data-id="${esc(t.id)}">${icon("check")} Erledigt</button>
-      ${qnh.repeatSupported() ? `<button class="btn ghost" data-action="rm-snooze" data-id="${esc(t.id)}">Morgen</button>` : ""}
-      <button class="link" data-action="go-focus">Fokus-Runde</button>
-    </div></section>`;
 }
 
 // the badge in front of a row: the app/brand, else an icon for where it comes from
@@ -546,53 +516,6 @@ function agendaItem(t, lane) {
     </a>${acts ? `<span class="ag-actions">${acts}</span>` : ""}</li>`;
 }
 
-// «heute 18:00», «Do 12:00», «24.10. 18:00» (Swiss time)
-function shortWhen(iso) {
-  const d = new Date(iso);
-  const day = zurichToday(d), today = zurichToday();
-  const time = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }).format(d);
-  const days = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5);
-  if (days === 0) return `heute ${time}`;
-  if (days === 1) return `morgen ${time}`;
-  if (days > 1 && days < 7) return `${new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", weekday: "short" }).format(d).replace(".", "")} ${time}`;
-  return `${new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "numeric" }).format(d)} ${time}`;
-}
-
-// four instruments on top: where something burns
-function statusTiles(lanes) {
-  const all = [...lanes.now, ...lanes.today, ...lanes.week];
-  const tile = (href, label, value, sub, alert) => `<a class="instr${alert ? " alert" : ""}" href="${href}"><span class="instr-label"><span class="instr-dot"></span>${esc(label)}</span><span class="instr-value">${esc(value)}</span><span class="instr-sub">${esc(sub)}</span></a>`;
-  const out = [];
-  const appRows = all.filter((i) => /^(app|store):/.test(i.key));
-  const appNow = appRows.filter((i) => i.lane === "now" && i.tone === "alert"); // «Bei X anmelden» is not a fault
-  out.push(tile("#apps", "Apps", appNow.length ? `${appNow.length} ${appNow.length === 1 ? "Störung" : "Störungen"}` : appRows.length ? `${appRows.length} offen` : "Alles grün",
-    (appNow[0] ?? appRows[0])?.title ?? APPS.map((a) => a.name).join(" · "), appNow.length > 0));
-  const v = S.social?.value;
-  if (socialConfigured() && !v && S.social?.error) out.push(tile("#social", "Social", "nicht geladen", errorText(S.social.error), true));
-  if (socialConfigured() && v) {
-    const now = Date.now();
-    const failed = v.posts.filter((p) => p.status === "failed");
-    const planned = v.posts.filter((p) => p.status === "approved" && p.scheduled_at && new Date(p.scheduled_at).getTime() > now).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
-    const acc = (p) => v.accounts.find((x) => x.id === p.account_id);
-    out.push(tile("#social", "Social", failed.length ? `${failed.length} Fehler` : `${planned.length} geplant`,
-      planned[0] ? `nächster ${shortWhen(planned[0].scheduled_at)} · ${acc(planned[0])?.platform === "youtube" ? "YouTube" : "Instagram"}` : "nichts geplant", failed.length > 0));
-    const comments = (v.comments ?? []).filter(isOpen);
-    const ready = comments.filter((c) => String(c.draft ?? "").trim()).length;
-    out.push(tile("#social/kommentare", "Kommentare", comments.length ? `${comments.length} offen` : "keine offen",
-      ready ? `${ready} ${ready === 1 ? "Antwortvorschlag" : "Antwortvorschläge"} bereit` : comments.length ? "warten auf Antwort" : "alles beantwortet", false));
-  }
-  const f = financeConfigured() ? S.fin?.value : null;
-  if (financeConfigured() && !f && S.fin?.error) out.push(tile("#finanzen", "Finanzen", "nicht geladen", errorText(S.fin.error), true));
-  if (f) {
-    const today = zurichToday();
-    const open = f.bills.filter((b) => b.status === "open");
-    const late = open.filter((b) => billDue(b, today).date < today).sort((a, b) => billDue(a, today).date.localeCompare(billDue(b, today).date));
-    out.push(tile("#finanzen", "Finanzen", late.length ? `${late.length} überfällig` : open.length ? `${open.length} offen` : "alles bezahlt",
-      late.length ? `${late[0].payee} · ${money(late[0].amount, late[0].currency)}` : open.length ? moneyList(sumBy(open)) : `Fixkosten ${moneyList(monthlyTotals(f.costs))} / Monat`, late.length > 0));
-  }
-  return `<div class="instruments">${out.join("")}</div>`;
-}
-
 // the posts of the next 7 days
 function airCard() {
   const v = S.social?.value;
@@ -620,21 +543,18 @@ function airCard() {
   </section>`;
 }
 
-// money at a glance
-function moneyCard() {
-  const v = financeConfigured() ? S.fin?.value : null;
-  if (!v) return financeConfigured() && S.fin?.error ? `<section class="side-card"><h2 class="side-title">Geld</h2><p class="error small">${esc(errorText(S.fin.error))}</p></section>` : "";
-  const today = zurichToday();
-  const open = v.bills.filter((b) => b.status === "open");
-  const next = upcoming(v.costs, v.bills, today, 30)[0];
-  const owed = v.bills.filter(owedPrivately);
-  const row = (label, value, sub = "") => `<div class="money-row"><span class="muted small">${esc(label)}</span><b class="mono-num">${esc(value)}</b>${sub ? `<span class="small">${esc(sub)}</span>` : ""}</div>`;
-  return `<section class="side-card" aria-labelledby="money-title"><div class="side-card-head"><h2 id="money-title">Geld</h2><a href="#finanzen">Finanzen</a></div>
-    ${row("Fixkosten pro Monat", moneyList(monthlyTotals(v.costs)))}
-    ${row(`Offen · ${open.length} ${open.length === 1 ? "Rechnung" : "Rechnungen"}`, moneyList(sumBy(open)))}
-    ${owed.length ? row("Offen an Christoph", moneyList(sumBy(owed)), `${owed.length} privat bezahlt`) : ""}
-    ${next ? row(`Nächste Zahlung · ${new Date(`${next.date}T12:00:00`).toLocaleDateString("de-CH", { day: "numeric", month: "short" })}`, money(next.amount, next.currency), next.name) : ""}
-  </section>`;
+// yesterday's reels and the followers (numbers of the daily statistics run)
+function pulseCard() {
+  const d = S.data[`${QNH.id}:pulse`];
+  if (!qnhReady() || !socialConfigured() || !d) return "";
+  const head = `<div class="side-card-head"><h2 id="pulse-title">Reels von gestern</h2><a href="#social/reel-labor">Reel-Labor</a></div>`;
+  const card = (body) => `<section class="side-card" aria-labelledby="pulse-title">${head}${body}</section>`;
+  if (!d.value) return card(d.error ? `<p class="error small">${esc(errorText(d.error))}</p>` : `<p class="muted loading">Lädt …</p>`);
+  const reels = yesterdaysReels(d.value.reels), f = followerPulse(d.value.account);
+  const pct = (x) => x.toLocaleString("de-CH", { maximumFractionDigits: 0 });
+  return card(`${reels.length ? `<ul class="air-list">${reels.map((r) => `<li><span class="air-when"><span>Aufrufe</span><b>${esc(fmtViews(r.views))}</b></span>
+      <span class="air-what"><a href="${esc(r.permalink ?? "#")}" target="_blank" rel="noopener noreferrer"><b>${esc(r.title.slice(0, 70))}</b></a><span class="muted small">${r.skip != null ? `${pct(r.skip)} % weggewischt` : ""}${r.versions > 1 ? ` · beste von ${r.versions} Fassungen` : ""}</span></span></li>`).join("")}</ul>` : `<p class="muted small">Für gestern gibt es noch keine Zahlen.</p>`}
+    ${f ? `<p class="small">@leesidelab: <b>${num(f.followers)}</b> Follower${f.gained != null ? ` (${f.gained >= 0 ? "+" : ""}${num(f.gained)} seit gestern)` : ""}</p>` : ""}`);
 }
 
 function todayView() {
@@ -647,12 +567,10 @@ function todayView() {
     if (!list.length) return `<section class="lane lane-today">${head}<p class="muted small lane-empty">Für heute ist alles erledigt ✓</p></section>`;
     return `<section class="lane lane-${k}">${head}<ul class="ag-list">${list.map((t) => agendaItem(t, k)).join("")}</ul></section>`;
   }).join("");
-  const calm = `<div class="card calm-card">${icon("plane", "calm-icon")}<div><h2>Ruhiger Flug</h2><p class="muted">Nichts überfällig, nichts für heute, nichts diese Woche. Zeit zum Fliegen.</p></div></div>`;
-  return `${statusTiles(lanes)}
-    <div class="today-grid">
+  const calm = `<div class="card calm-card">${icon("plane", "calm-icon")}<div><h2>Nichts wartet auf dich</h2><p class="muted">Keine Freigabe, keine fällige Rechnung, keine Störung. Zeit zum Fliegen.</p></div></div>`;
+  return `<div class="today-grid">
       <div class="today-main agenda">${total ? laneHtml : calm}</div>
-      <aside class="today-side">${nextCard()}${airCard()}${moneyCard()}</aside>
-      <section class="today-apps"><h2 class="section-title">Apps</h2><div class="app-cards">${APPS.map(appCard).join("")}</div></section>
+      <aside class="today-side">${airCard()}${pulseCard()}</aside>
     </div>`;
 }
 
@@ -712,13 +630,14 @@ function tile(a, t, s) {
 let paletteResults = [];
 
 function searchGroups() {
-  const pages = [{ label: "Heute", sub: "Start", href: "#" }];
+  const pages = [{ label: "Für dich", sub: "Start", href: "#" }];
   for (const a of APPS) {
     pages.push({ label: a.name, sub: "Übersicht", href: `#${a.id}` });
     for (const t of appTabs(a).slice(1)) pages.push({ label: `${a.name} · ${TAB_LABELS[t]}`, href: `#${a.id}/${t}` });
   }
   if (socialConfigured()) {
     pages.push({ label: "Social", sub: "Beiträge", href: "#social" });
+    pages.push({ label: "Reel-Labor", sub: "Social", href: "#social/reel-labor" });
     pages.push({ label: "Neuer Beitrag", sub: "Social", action: "go-new-post" });
   }
   if (qnhReady()) {
@@ -1117,7 +1036,6 @@ root.addEventListener("submit", async (e) => {
   if (/^(rm|hg)-/.test(form.dataset.form)) return qnh.onSubmit(form);
   if (form.dataset.form.startsWith("fin-")) return finance.onSubmit(form);
   if (form.dataset.form.startsWith("st-")) return studio.onSubmit(form);
-  if (form.dataset.form.startsWith("ib-")) return inbox.onSubmit(form);
   if (form.dataset.form.startsWith("soc-")) return social.onSubmit(form);
   const a = appById(form.dataset.app);
   const l = (S.login[a.id] ??= { step: "email", email: "" });
@@ -1174,7 +1092,6 @@ root.addEventListener("change", async (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (studio.onKeydown(e)) return;
-  if (social.onKeydown(e)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     return S.search.open ? closeSearch() : openSearch();
@@ -1213,8 +1130,6 @@ root.addEventListener("click", async (e) => {
   if (action.startsWith("soc-")) return social.onClick(action, el);
   if (action === "st-spot" || action === "st-scrub") return studio.onPointer(e);
   if (action.startsWith("st-")) return studio.onClick(action, el);
-  if (action.startsWith("ib-")) return inbox.onClick(action, el);
-  if (action === "go-focus") { qnh.startFocus("all"); if (location.hash === "#roadmap") render(); else location.hash = "#roadmap"; return; }
   if (/^(rm|hg)-/.test(action)) return qnh.onClick(action, el);
   if (action.startsWith("store-")) return store.onClick(el, APPS);
   if (action.startsWith("fin-")) return finance.onClick(action, el);

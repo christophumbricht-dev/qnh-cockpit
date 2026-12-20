@@ -2,7 +2,6 @@
 import { esc, web } from "../format.js";
 import * as data from "./data.js";
 import { addDays, dayOfMonth, recurringDone, zurichToday } from "../finance/calc.js";
-import { dueLabel, laneForDate } from "../today.js";
 
 export const REPEAT = { weekly: "wöchentlich", monthly: "monatlich", quarterly: "vierteljährlich", yearly: "jährlich" };
 
@@ -34,30 +33,6 @@ export function createQnh({ S, render, toast, errorText, scopes }) {
 
   // recurring tasks and «Später» need the columns from migration 20261021100000_finance.sql
   const repeatSupported = () => (S.qnh.items ?? []).some((i) => "repeat" in i);
-  const snoozed = (i, today) => i.snoozed_until && i.snoozed_until > today;
-
-  // items with a due date in the next 7 Swiss days (or overdue), unless put off with «Später»
-  function dueSoon() {
-    const today = zurichToday();
-    const soon = addDays(today, 7);
-    return (S.qnh.items ?? []).filter((i) => i.status !== "done" && i.due && !snoozed(i, today) && i.due <= soon);
-  }
-
-  // «Heute»: overdue → Jetzt, due today → Heute, within 7 days → Diese Woche; one tap «Erledigt» / «Morgen»
-  function agenda(today = zurichToday()) {
-    return dueSoon().map((i) => {
-      const sc = scopeOf(i.scope);
-      const lane = laneForDate(i.due, today);
-      const actions = [{ action: "rm-done", id: i.id, label: i.repeat ? "Erledigt ↻" : "Erledigt ✓" }];
-      if (repeatSupported()) actions.push({ action: "rm-snooze", id: i.id, label: "Morgen" });
-      return {
-        key: `rm:${i.id}`, lane, tone: lane === "now" ? "alert" : "info", date: i.due, title: i.title,
-        sub: `${dueLabel(i.due, today)}${i.repeat ? ` · ↻ ${REPEAT[i.repeat]}` : ""}`,
-        where: sc.name, scope: i.scope, href: i.scope === "qnh" ? "#roadmap" : `#${i.scope}/roadmap`, actions,
-      };
-    }).filter((x) => x.lane);
-  }
-
   // ---------- focus: one open task at a time ----------
   // open = "In Arbeit" or "Als Nächstes"; order: due date (overdue first), in progress before next, board order
   function focusQueue(scope = null) {
@@ -66,7 +41,6 @@ export function createQnh({ S, render, toast, errorText, scopes }) {
       .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || (a.status === "doing" ? 0 : 1) - (b.status === "doing" ? 0 : 1)
         || a.sort - b.sort || String(a.created_at).localeCompare(String(b.created_at)));
   }
-  const nextTask = (scope = null) => focusQueue(scope)[0] ?? null;
 
   // skipped = «Später»; handled = done in this round (a recurring task stays open with its next date – not again)
   function startFocus(scope) {
@@ -357,5 +331,5 @@ export function createQnh({ S, render, toast, errorText, scopes }) {
     return true;
   }
 
-  return { nextTask, repeatSupported, startFocus, load, roadmapView, hangarView, agenda, onSubmit, onClick, onDragStart, onDragOver, onDrop, scopeOf, STATUS };
+  return { load, roadmapView, hangarView, onSubmit, onClick, onDragStart, onDragOver, onDrop, scopeOf, STATUS };
 }

@@ -5,20 +5,24 @@ import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
 import { fmtViews } from "./competitors.js";
 import { rulesHtml } from "./rules.js";
-import { bestVsWeak, goalSummary, GOAL, igStandouts, LESSON_SOURCE, LESSON_STATUS, ourReels, parseIgHandle } from "./lab.js";
+import { bestVsWeak, commentTargets, COMMENTS_PER_DAY, goalSummary, GOAL, igStandouts, LESSON_SOURCE, LESSON_STATUS, ourReels, parseIgHandle } from "./lab.js";
 
 const firstLine = (t, max = 90) => { const l = String(t ?? "").split("\n")[0].trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
 const fmt1 = (x) => (x == null ? "–" : x.toLocaleString("de-CH", { maximumFractionDigits: x >= 100 ? 0 : 1 }));
 
-export function createLab({ S, render, toast, errorText }) {
-  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen", rule: null, ruleText: {} };
+export function createLab({ S, render, toast, errorText, youtube }) {
+  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen", rule: null, ruleText: {}, targets: null, tokenEnds: null, youtube: false };
   const st = () => S.social.lab;
 
   async function load(force = false) {
     const s = st();
     if (s.loading || (s.value !== undefined && !force)) return;
     s.loading = true;
-    try { s.value = await data.loadLab(); } catch (err) { s.value = null; toast(errorText(err)); }
+    const [lab, targets, tokenEnds] = await Promise.allSettled([data.loadLab(), data.loadCommentTargets(), data.metaTokenExpiry()]);
+    if (lab.status === "rejected") toast(errorText(lab.reason));
+    s.value = lab.value ?? null;
+    s.targets = targets.value ?? null;
+    s.tokenEnds = tokenEnds.value ?? null;
     s.loading = false;
     render();
   }
@@ -32,7 +36,31 @@ export function createLab({ S, render, toast, errorText }) {
         ${data.labError ? `<p class="note small">Antwort der Datenbank: <code>${esc(data.labError)}</code></p>` : ""}</section>`;
     }
     const reels = ourReels(s.value.reels);
-    return goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard();
+    return commentCard() + goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard() + youtubeCard();
+  }
+
+  // replaces the old tab «Bei anderen» (Christoph 20.12.2026): no AI, he opens the reel and comments by hand
+  function commentCard() {
+    const t = st().targets;
+    if (!t) return "";
+    const { list, doneToday, done30 } = commentTargets(t);
+    const rows = list.map((v) => `<li><div><b>${esc(firstLine(v.title) || "Neuer Beitrag")}</b>
+        <span class="muted small">${esc(v.handle)}${v.subscribers ? ` · ${esc(fmtViews(v.subscribers))} Follower` : ""} · ${esc(relTime(v.published_at))}</span></div>
+        <div class="lab-talk-acts"><a class="btn small-btn" href="${esc(v.permalink)}" target="_blank" rel="noopener noreferrer">Öffnen</a>
+          ${t.log ? `<button class="btn ghost small-btn" data-action="soc-lab-talk" data-id="${esc(v.video_id)}" data-value="done">Kommentiert ✓</button>
+          <button class="link" data-action="soc-lab-talk" data-id="${esc(v.video_id)}" data-value="skipped">Weglassen</button>` : ""}</div></li>`).join("");
+    const empty = doneToday >= COMMENTS_PER_DAY ? "Für heute ist das erledigt." : "Gerade gibt es keinen neuen Beitrag, bei dem es sich lohnt.";
+    return `<section class="card"><h2>Heute kommentieren</h2>
+      <p class="muted small">Neue Beiträge der grossen Kanäle, höchstens ${COMMENTS_PER_DAY} pro Tag. Schreib etwas, das im Reel fehlt, oder stell eine echte Frage. Keine Links, nicht nur Emojis.</p>
+      ${rows ? `<ol class="lab-talk">${rows}</ol>` : `<p class="note small">${empty}</p>`}
+      <p class="muted small">${t.log ? `${num(done30)} ${done30 === 1 ? "Kommentar" : "Kommentare"} in 30 Tagen. ` : "Zum Abhaken fehlt noch die Migration <code>20261220200000_reel_rules.sql</code>. "}Test: erste zwei Wochen im Januar. Bringt es nichts, kommt der Block weg.</p></section>`;
+  }
+
+  // the YouTube channels, formerly the tab «Konkurrenz»; loaded only when opened
+  function youtubeCard() {
+    const on = st().youtube;
+    return `<section class="card"><div class="kon-head-row"><h3>YouTube-Konkurrenz</h3>
+      <button class="btn ghost" data-action="soc-lab-youtube" aria-expanded="${on}">${on ? "Schliessen" : "Anzeigen"}</button></div></section>${on ? youtube() : ""}`;
   }
 
   function goalCard(reels) {
@@ -126,12 +154,24 @@ export function createLab({ S, render, toast, errorText }) {
       <form class="kon-add" data-form="soc-lab-add">
         <input name="soc-lab-handle" placeholder="@kanal oder Instagram-Link" value="${esc(s.input)}" autocomplete="off" aria-label="Kanal">
         <input name="soc-lab-note" placeholder="Warum? (optional)" value="${esc(s.note)}" autocomplete="off" aria-label="Notiz">
-        <button class="btn">Hinzufügen</button></form></section>`;
+        <button class="btn">Hinzufügen</button></form>${tokenNote()}</section>`;
+  }
+
+  // the Facebook token reads the numbers of other accounts; without it they stop silently
+  function tokenNote() {
+    const ends = st().tokenEnds;
+    if (!ends) return "";
+    const days = Math.floor((Date.parse(ends) - Date.now()) / 864e5);
+    return `<p class="${days < 21 ? "error" : "muted"} small">Facebook-Zugang für diese Zahlen: ${days < 0 ? "abgelaufen" : `gültig bis ${esc(new Date(ends).toLocaleDateString("de-CH"))}`}${days < 21 ? ". Bitte erneuern (docs/social-outreach.md, Schritt 5)." : "."}</p>`;
   }
 
   async function onClick(action, el) {
     const s = st();
     switch (action) {
+      case "soc-lab-talk":
+        try { await data.logComment(el.dataset.id, el.dataset.value); s.targets = await data.loadCommentTargets(); } catch (err) { toast(errorText(err)); }
+        render(); return true;
+      case "soc-lab-youtube": s.youtube = !s.youtube; render(); return true;
       case "soc-lab-rule": {
         const slug = el.dataset.value;
         s.rule = s.rule === slug ? null : slug;

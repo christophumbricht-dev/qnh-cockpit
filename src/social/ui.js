@@ -13,7 +13,6 @@ import { GOALS, GOAL_LABEL, costPer, costPerMonth, dailyGain, daySeries, forecas
 import { money } from "../finance/calc.js";
 import { findPublishedTwin } from "./dupes.js";
 import { createInbox } from "./inbox-ui.js";
-import { createOutreach } from "./outreach-ui.js";
 import { createCompetitors } from "./competitors-ui.js";
 import { createLab } from "./lab-ui.js";
 
@@ -36,14 +35,13 @@ const STATUS_FILTERS = [
 ];
 
 export function createSocial({ S, render, toast, errorText, appName, appBadge = () => "", brands = () => [], channelName = () => null, studioFor = () => null }) {
-  S.social = { value: null, loading: false, error: null, filter: "all", editor: null, mode: savedMode(), review: null, stats: null, statsDays: 28, statsSort: "views", q: "", status: "all", platform: savedPlatform(), byTopic: false, reviewTopic: null };
+  S.social = { value: null, loading: false, error: null, filter: "all", editor: null, mode: savedMode(), review: null, stats: null, statsDays: 28, statsSort: "views", q: "", status: "all", platform: savedPlatform() };
   let unsubscribe = null;
   // a change elsewhere: one reload per 2 s, none while the page is hidden (egress, 19.12.2026)
   const remoteChange = quietReload(() => load(true));
   const inbox = createInbox({ S, render, toast, errorText, appName, appBadge, brands, reload: () => load(true) });
-  const outreach = createOutreach({ S, render, toast, errorText });
   const competitors = createCompetitors({ S, render, toast, errorText });
-  const lab = createLab({ S, render, toast, errorText });
+  const lab = createLab({ S, render, toast, errorText, youtube: () => competitors.view() });
   let connectChecked = false;
 
   // ---------- data ----------
@@ -61,10 +59,9 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     st.loading = false;
     if (st.value) {
       inbox.watch();
-      outreach.watch();
       if (!connectChecked) { connectChecked = true; inbox.finishConnect(); } // back from «YouTube verbinden»
     }
-    const typing = document.activeElement?.closest?.(".soc-editor, .cmt-reply, .out-item, .out-settings, .out-watch");
+    const typing = document.activeElement?.closest?.(".soc-editor, .cmt-reply");
     if (!typing) render();
   }
 
@@ -108,26 +105,13 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     const chips = [["all", "Alle Apps"], ...apps.map((id) => [id, appName(id)])]
       .map(([v, l]) => `<button class="chip${v === "all" ? "" : " chip-app"}${st.filter === v ? " on" : ""}" data-action="soc-filter" data-value="${esc(v)}" title="${esc(l)}">${v === "all" ? "" : appBadge(v)}${esc(l)}</button>`).join("");
     const openComments = inbox.count(false);
-    const openOut = outreach.count();
     // Wochenplan first (27.10.2026, Christoph: look at the 4-week block, then approve in the week); the full post list last.
     // The month calendar tab was removed the same day (the 4-week block replaces it).
     // the week plan moved into the Digital Studio (Ablauf block, 28.10.2026, Christoph); weekView stays unused for now
-    const modes = [["list", "Alle Beiträge"], ["comments", `Kommentare${openComments ? ` · ${openComments}` : ""}`], ["outreach", `Bei anderen${openOut ? ` · ${openOut}` : ""}`], ["stats", "Statistik"], ["lab", "Reel-Labor"], ["competitors", "Konkurrenz"]].map(([v, l]) =>
+    const modes = [["list", "Beiträge"], ["comments", `Kommentare${openComments ? ` · ${openComments}` : ""}`], ["stats", "Statistik"], ["lab", "Reel-Labor"]].map(([v, l]) =>
       `<button class="seg-btn${st.mode === v ? " on" : ""}" data-action="soc-mode" data-value="${v}" aria-pressed="${st.mode === v}">${l}</button>`).join("");
     const connect = inbox.connectRow();
     const channelList = accounts().filter((a) => st.filter === "all" || a.app_id === st.filter);
-    if (st.byTopic) {
-      return `<div class="soc-top">
-        <h2 class="soc-topics-title">Themen</h2>
-        <div class="row-right">
-          ${reviewQueue().length ? `<button class="btn" data-action="soc-review">Freigabe-Runde (${reviewQueue().length})</button>` : ""}
-          <button class="btn desk-only" data-action="soc-new"${publishable().length ? "" : " disabled"}>Neuer Beitrag</button>
-        </div></div>
-      ${apps.length > 1 ? `<div class="chips soc-apps">${chips}</div>` : ""}
-      ${st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : ""}
-      ${searchBar(shown)}
-      ${topicView(shown)}`;
-    }
     return `<div class="soc-top">
         <div class="seg" role="group" aria-label="Ansicht">${modes}</div>
         <div class="row-right">
@@ -135,12 +119,12 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
           <button class="btn ghost desk-only" data-action="soc-pick-package">Paket importieren</button>
           <button class="btn desk-only" data-action="soc-new"${publishable().length ? "" : " disabled"}>Neuer Beitrag</button>
         </div></div>
-      ${apps.length > 1 && st.mode !== "outreach" && st.mode !== "competitors" && st.mode !== "lab" ? `<div class="chips soc-apps">${chips}</div>` : ""}
+      ${apps.length > 1 && st.mode !== "lab" ? `<div class="chips soc-apps">${chips}</div>` : ""}
       ${st.mode !== "list" ? "" : accounts().length ? `<div class="channels">${channelList.map(channelCard).join("")}${connect ? `<div class="channel-card add"><b>Kanal hinzufügen</b><span class="muted small">YouTube: hier verbinden. Instagram: docs/social-setup.md</span>${connect}</div>` : ""}</div>`
         : `<p class="note">Noch kein Konto verbunden (docs/social-setup.md, Schritt «Konto eintragen»).</p>`}
       ${st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : ""}
       ${st.mode === "list" ? searchBar(shown) : ""}
-      ${st.mode === "stats" ? statsView() : st.mode === "comments" ? inbox.view() : st.mode === "outreach" ? outreach.view() : st.mode === "competitors" ? competitors.view() : st.mode === "lab" ? lab.view() : listView(shown)}`;
+      ${st.mode === "stats" ? statsView() : st.mode === "comments" ? inbox.view() : st.mode === "lab" ? lab.view() : listView(shown)}`;
   }
 
   // ---------- search + status filter ----------
@@ -178,7 +162,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   function searchBar(shown) {
     const st = S.social;
     const pf = platformChips();
-    const chips = st.mode !== "list" && !st.byTopic ? "" : STATUS_FILTERS.map(([v, label, , tip]) => {
+    const chips = st.mode !== "list" ? "" : STATUS_FILTERS.map(([v, label, , tip]) => {
       const n = v === "all" ? shown.length : shown.filter(statusTest(v)).length;
       if (n === 0 && v !== "all" && st.status !== v) return ""; // hide empty filters, except the active one
       return `<button class="chip${st.status === v ? " on" : ""}" data-action="soc-status" data-value="${v}" aria-pressed="${st.status === v}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)} <span class="muted">${n}</span></button>`;
@@ -191,41 +175,6 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
         ${chips ? `<div class="chips soc-status" role="group" aria-label="Nach Status filtern">${chips}</div>` : ""}
       </div>`;
   }
-  // ---------- Themen: the same posts and cards, grouped by topic (approving here approves the very same post) ----------
-  const PLURAL = { Bild: "Bilder", Karussell: "Karussells", Reel: "Reels", Story: "Storys" };
-  function topicSummary(rows) {
-    const kinds = new Map();
-    for (const p of rows) {
-      const k = isYoutube(p.account_id) ? "YouTube-Short" : KINDS[p.kind] ?? p.kind;
-      kinds.set(k, (kinds.get(k) ?? 0) + 1);
-    }
-    const parts = [...kinds].map(([k, n]) => `${n} ${n === 1 ? k : PLURAL[k] ?? (k === "YouTube-Short" ? "YouTube-Shorts" : k)}`);
-    const done = rows.filter((p) => ["approved", "publishing", "published"].includes(p.status)).length;
-    return `${parts.join(" · ")} · ${done} von ${rows.length} freigegeben`;
-  }
-  function topicView(shown) {
-    const st = S.social;
-    const rows = st.status === "all" ? shown : shown.filter(statusTest(st.status));
-    if (!rows.length) return `<p class="muted">${st.q.trim() ? "Nichts gefunden." : "Keine Beiträge."}</p>`;
-    const groups = new Map();
-    for (const p of rows) { const t = topicOf(p); groups.set(t, [...(groups.get(t) ?? []), p]); }
-    // upcoming topics first (by their next planned post), then the ones already done (newest first), «Ohne Thema» last
-    const now = Date.now();
-    const next = (ps) => Math.min(...ps.filter((p) => p.status !== "published" && p.scheduled_at).map((p) => new Date(p.scheduled_at).getTime()).filter((t) => t >= now - 864e5), Infinity);
-    const last = (ps) => Math.max(...ps.map((p) => new Date(p.published_at ?? p.scheduled_at ?? 0).getTime()));
-    const order = [...groups.entries()].sort(([ta, a], [tb, b]) => (ta === NO_TOPIC) - (tb === NO_TOPIC) || next(a) - next(b) || last(b) - last(a));
-    return order.map(([topic, ps]) => {
-      const sorted = [...ps].sort((a, b) => byTime(a, b, "scheduled_at"));
-      const drafts = ps.filter((p) => p.status === "draft" && !isPlaceholder(p) && !isStudioVideo(p)).length;
-      return `<section class="topic-group">
-        <div class="topic-head"><h3 class="group">${esc(topic)} <span class="muted">${ps.length}</span></h3>
-          ${drafts ? `<button class="btn ghost" data-action="soc-review-topic" data-value="${esc(topic)}">Freigabe-Runde (${drafts})</button>` : ""}</div>
-        <p class="muted small topic-sum">${esc(topicSummary(ps))}</p>
-        ${sorted.map(postItem).join("")}
-      </section>`;
-    }).join("");
-  }
-
   function listView(shown) {
     const st = S.social;
     const searching = st.q.trim() !== "";
@@ -439,7 +388,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   }
 
   function savedMode() {
-    try { const m = localStorage.getItem(MODE_KEY); return ["list", "stats", "comments", "outreach", "competitors", "lab"].includes(m) ? m : "list"; } catch { return "list"; }
+    try { const m = localStorage.getItem(MODE_KEY); return ["outreach", "competitors"].includes(m) ? "lab" : ["list", "stats", "comments", "lab"].includes(m) ? m : "list"; } catch { return "list"; }
   }
   // second half of approved → draft → approved (the time of an approved post is frozen): if it fails, the post
   // stays a draft and would silently not go out – say so plainly
@@ -677,7 +626,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   function reviewQueue() {
     const st = S.social;
     return posts()
-      .filter((p) => p.status === "draft" && !isPlaceholder(p) && !isStudioVideo(p) && (st.filter === "all" || account(p.account_id)?.app_id === st.filter) && onPlatform(p) && (!st.reviewTopic || topicOf(p) === st.reviewTopic))
+      .filter((p) => p.status === "draft" && !isPlaceholder(p) && !isStudioVideo(p) && (st.filter === "all" || account(p.account_id)?.app_id === st.filter) && onPlatform(p))
       .sort((a, b) => byTime(a, b, "scheduled_at"));
   }
   function nextInReview(currentId) {
@@ -685,7 +634,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     const next = reviewQueue().find((p) => p.id !== currentId && !st.review.skipped.has(p.id));
     if (next) return openEditor(next);
     toast(`Freigabe-Runde fertig: ${st.review.done} freigegeben${st.review.skipped.size ? `, ${st.review.skipped.size} für später` : ""}.`);
-    st.review = null; st.reviewTopic = null;
+    st.review = null;
     st.editor = null;
     render();
   }
@@ -1192,7 +1141,6 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   // ---------- events (called from main.js) ----------
   async function onClick(action, el) {
     if (action.startsWith("soc-cmt-") || action.startsWith("soc-yt-")) return inbox.onClick(action, el);
-    if (action.startsWith("soc-out-")) return outreach.onClick(action, el);
     if (action.startsWith("soc-kon-")) return competitors.onClick(action, el);
     if (action.startsWith("soc-lab-")) return lab.onClick(action, el);
     const st = S.social;
@@ -1201,7 +1149,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     switch (action) {
       case "soc-filter":
         st.filter = el.dataset.value;
-        if (!st.byTopic) try { history.replaceState(null, "", st.filter === "all" ? "#social" : `#social/${st.filter}`); } catch { /* sandboxed */ }
+        try { history.replaceState(null, "", st.filter === "all" ? "#social" : `#social/${st.filter}`); } catch { /* sandboxed */ }
         render();
         return true;
       case "soc-status": st.status = el.dataset.value; render(); return true;
@@ -1226,7 +1174,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       case "soc-duplicate": openEditor(posts().find((p) => p.id === id) ?? (ed && { ...ed, media: ed.items, scheduled_at: zurichToUtc(ed.scheduledLocal), cover_path: ed.cover?.path }), { duplicate: true }); return true;
       case "soc-close":
         if (ed?.dirty && !confirm("Änderungen verwerfen?")) return true;
-        st.editor = null; st.review = null; st.reviewTopic = null; render(); load(true); return true;
+        st.editor = null; st.review = null; render(); load(true); return true;
       case "soc-copy":
         try { await navigator.clipboard.writeText(el.dataset.value); toast("Link kopiert – im Story-Editor beim Link-Sticker einfügen"); }
         catch { prompt("Link kopieren:", el.dataset.value); }
@@ -1263,14 +1211,10 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
       case "soc-save-todo":
         await busy(ed, async () => { const row = await data.setTodo(ed.id, ed.todo ?? ""); if (row?.updated_at) ed.updated_at = row.updated_at; ed.dirty = false; toast("Notiz gespeichert"); await load(true); });
         return true;
-      case "soc-review-topic":
-        st.reviewTopic = el.dataset.value;
-      // falls through: same review round, only this topic
       case "soc-review": {
-        if (action === "soc-review") st.reviewTopic = null;
         st.review = { skipped: new Set(), done: 0 };
         const first = reviewQueue()[0];
-        if (first) openEditor(first); else { st.review = null; st.reviewTopic = null; }
+        if (first) openEditor(first); else { st.review = null; }
         return true;
       }
       case "soc-review-skip":
@@ -1373,7 +1317,6 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
 
   function onInput(e) {
     if (inbox.onInput(e)) return true;
-    if (outreach.onInput(e)) return true;
     if (competitors.onInput(e)) return true;
     if (lab.onInput(e)) return true;
     const ed = S.social.editor;
@@ -1489,8 +1432,8 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     }
   }
 
-  // #social/kommentare opens the inbox, #social/bei-anderen the suggestions (links from «Heute»)
-  const setMode = (mode) => { if (["list", "comments", "stats", "outreach", "competitors", "lab"].includes(mode)) S.social.mode = mode; };
+  // #social/kommentare, #social/reel-labor
+  const setMode = (mode) => { if (["list", "comments", "stats", "lab"].includes(mode)) S.social.mode = mode; };
   // checklist of one post for «Heute» (same checkboxes as in the list, action soc-todo-check)
   function todoChecklist(id) {
     const p = posts().find((x) => x.id === id);
@@ -1522,5 +1465,5 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   const todoProgress = (t) => { const l = todoLines(t); return { done: l.filter((x) => x.done).length, total: l.length }; };
   return { approvePost, todoChecklist, miniPhone, todoProgress, todoFirstOpen, onScroll, afterRender, todoOpen, load, view, badge, onClick, onInput, onChange, onDrop, onDragOver, setMode,
     onSubmit: async (form) => (await lab.onSubmit(form)) || competitors.onSubmit(form),
-    commentCount: () => inbox.count(), outreachCount: () => outreach.count(), onKeydown: (e) => outreach.onKeydown(e) };
+    commentCount: () => inbox.count() };
 }

@@ -6,18 +6,14 @@ Das Cockpit ist die interne Schaltzentrale der QNH GmbH: Aufgaben, Apps, Social 
 
 ---
 
-## 1. Heute
-Die Startseite zeigt in drei Spuren, was ansteht:
-- **Jetzt** – überfällig oder kaputt (z. B. Handgriffe nach einem veröffentlichten Beitrag, abgelaufene Tokens, fehlgeschlagene Builds)
-- **Heute** – heute erledigen
-- **Diese Woche** – kann warten
+## 1. Für dich
+Die Startseite (bis 20.12.2026 «Heute») zeigt nur, was auf dich wartet, in drei Spuren (Jetzt, Heute, Diese Woche):
+- **Freigaben:** Sichtungen, Ideen und Fragen von Claude im Studio, Entwürfe mit nahem Termin. Verpasste Termine stehen in einer einzigen Zeile.
+- **Fällige Rechnungen** und Abos, bei denen du entscheiden musst.
+- **Echte Störungen:** fehlgeschlagene Beiträge und Builds, Fehler in den Apps, ablaufende Zugänge.
+- **Handgriffe** zu Beiträgen von heute als Checkliste zum Abhaken, mit kleinem iPhone daneben.
 
-Dazu:
-- **Kennzahlen-Kacheln** für Apps, Social, Kommentare und Finanzen.
-- **«Als Nächstes»** mit dem wichtigsten Roadmap-Punkt (Erledigt / Morgen / Fokus-Runde).
-- **«Diese Woche auf Sendung»** mit den geplanten Beiträgen.
-- **Ausklappbare Checklisten:** Einträge mit Handgriffen («Nach dem Posten: …») öffnen sich per Klick. Abhaken geht direkt dort; sind alle Punkte erledigt, verschwindet der Eintrag.
-- **Mini-iPhone:** Beim Aufklappen einer Social-Aufgabe zeigt ein kleines iPhone rechts daneben, um welchen Beitrag es geht (Bild bzw. Titelbild, Konto, Textanfang).
+Rechts stehen die nächsten Beiträge («Diese Woche auf Sendung») und die «Reels von gestern» mit Aufrufen, Wegwisch-Rate und Followern. Aufgaben der Roadmap stehen nur noch unter «Aufgaben».
 
 ## 2. Aufgaben (Roadmap)
 - **Board** pro Bereich (QNH, Downwind, Lebensfaden …) mit den Spalten Ideen · Als Nächstes · In Arbeit · Erledigt. Karten lassen sich ziehen oder mit ‹ › verschieben.
@@ -44,7 +40,6 @@ Dazu:
   - **KI-Info:** Schalter «mit KI erstellt» (z. B. KI-Stimme). Instagram zeigt dann «KI-Info» unter dem Namen; nach dem Veröffentlichen nicht mehr änderbar. Im Paket: `"ai": true`.
   - Wurde ein Beitrag inzwischen anderswo geändert (z. B. durch einen Paket-Import), speichert der Editor nicht darüber, sondern meldet es.
 - **Freigabe-Runde:** alle Entwürfe der Reihe nach prüfen → «Freigeben» oder «Später freigeben».
-- **Themen** (Seitenleiste unter «Alle Kanäle»): dieselben Beiträge, nach Thema gruppiert (z. B. «Föhn»: 3 Wetter-Reels, Unfall-Story, Technik-Reel, YouTube-Shorts), mit Übersicht «x von y freigegeben» und Freigabe-Runde pro Thema. Freigeben dort gilt überall – es ist derselbe Beitrag. Thema im Editor oder im Paket (`"topic"`); ohne Thema erkennt das Cockpit es aus «…, part 2/3».
 - **Ansichten:** Liste (chronologisch) und Kalender (Beiträge per Ziehen verschieben).
 - **Suchen und filtern:** Suchfeld (Text, Konto, Ort, #Hashtag, @markiert, Datum), Filter nach App (Logo-Chips), nach Plattform (Alle · Instagram · YouTube – gilt auch für die Freigabe-Runde) und nach Status (Zu prüfen, Entwürfe, Freigegeben, Veröffentlicht, Fehlgeschlagen, Offene Aufgaben, KI-Info).
 - **Fehler:** verständliche Meldung mit Code; vor dem Senden wird geprüft, ob alle Dateien da sind. Knopf **«Erneut versuchen»** bei fehlgeschlagenen Beiträgen.
@@ -59,12 +54,9 @@ Dazu:
 
 **Kommentare:** Kommentare unter deinen eigenen Instagram-Beiträgen und YouTube-Videos kommen alle 15 Minuten ins Cockpit. Dort kannst du antworten, ausblenden oder als erledigt ablegen. Gesendet wird nur per Klick.
 
-**«Bei anderen»**
-- Zweimal täglich schaut das Cockpit bei beobachteten Accounts und Hashtags vorbei, und Claude schlägt Kommentare vor – **in der Sprache des Beitrags**, freundlich, mit zwei Varianten.
-- Claude lernt aus deinen zuletzt geposteten Kommentaren (inkl. deiner Änderungen).
-- Knopf **«Kopieren & öffnen»** pro Variante (kopiert den Text und öffnet den Beitrag, am Handy in der Instagram-App), danach **«Gepostet ✓»**. «Auf Deutsch» übersetzt fremdsprachige Vorschläge.
-- Du postest **selbst**. Das Cockpit liked, folgt und kommentiert nie.
-- Kosten nach Verbrauch (Anthropic) mit Monatsbudget.
+**Reel-Labor**
+- **Heute kommentieren:** höchstens drei neue Beiträge der grossen Kanäle, die wir beobachten. Du öffnest sie, kommentierst von Hand in Instagram und hakst ab. Ohne KI, ohne Kosten. Test in den ersten zwei Januarwochen.
+- Ziel, aktuelle Reel-Regeln, unsere stärksten Reels, Auffälliges bei anderen Kanälen, Lernlog, beobachtete Instagram-Kanäle und die YouTube-Konkurrenz (auf Knopfdruck).
 
 **Statistik**
 - Täglich um ca. 06:23 werden die Zahlen geholt, getrennt pro Kanal (Instagram und YouTube je eine Karte), oder sofort mit «Jetzt aktualisieren».

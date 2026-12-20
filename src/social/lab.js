@@ -95,3 +95,54 @@ export function parseIgHandle(input) {
 
 export const LESSON_STATUS = { neu: "Neu", im_test: "Im Test", bestaetigt: "Bestätigt", verworfen: "Verworfen" };
 export const LESSON_SOURCE = { eigene: "Unsere Zahlen", konkurrenz: "Andere Kanäle", christoph: "Christoph", test: "Test" };
+
+// «Heute kommentieren»: at most three new posts of the big accounts we watch. One per account, the biggest accounts
+// first, not older than 48 h; a post that is ticked off or skipped does not come back. log = null: table missing.
+export const COMMENTS_PER_DAY = 3;
+const zurichDay = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date(d));
+export function commentTargets({ channels, videos, log } = {}, { now = new Date(), limit = COMMENTS_PER_DAY, maxHours = 48 } = {}) {
+  const seen = new Set((log ?? []).map((l) => l.video_id));
+  const today = zurichDay(now);
+  const doneToday = (log ?? []).filter((l) => l.status === "done" && zurichDay(l.created_at) === today).length;
+  const newest = new Map();
+  for (const v of videos ?? []) {
+    const hours = (new Date(now).getTime() - new Date(v.published_at).getTime()) / 36e5;
+    if (seen.has(v.video_id) || !v.permalink || !(hours >= 0 && hours <= maxHours)) continue;
+    const had = newest.get(v.competitor_id);
+    if (!had || v.published_at > had.published_at) newest.set(v.competitor_id, { ...v, hours });
+  }
+  const list = (channels ?? []).filter((c) => newest.has(c.id))
+    .sort((a, b) => (b.subscribers ?? 0) - (a.subscribers ?? 0))
+    .map((c) => ({ ...newest.get(c.id), handle: c.handle, subscribers: c.subscribers }))
+    .slice(0, Math.max(0, limit - doneToday));
+  return { list, doneToday, done30: (log ?? []).filter((l) => l.status === "done").length };
+}
+
+// start page: the reels posted yesterday (Swiss time) with their latest numbers. The hook versions A/B/C of one reel
+// share the caption: one row with the best version.
+export function yesterdaysReels(rows, now = new Date()) {
+  const day = zurichDay(new Date(now).getTime() - DAY);
+  const latest = new Map();
+  for (const r of rows ?? []) {
+    if (zurichDay(r.posted_at) !== day || num(r.views) == null) continue;
+    const had = latest.get(r.media_id);
+    if (!had || r.day > had.day) latest.set(r.media_id, r);
+  }
+  const groups = new Map();
+  for (const r of latest.values()) {
+    const key = String(r.caption ?? "").split("\n")[0].trim() || r.media_id;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups].map(([title, list]) => {
+    const best = list.reduce((a, b) => (num(b.views) > num(a.views) ? b : a));
+    return { title, versions: list.length, views: num(best.views), skip: num(best.skip), permalink: best.permalink, posted_at: best.posted_at };
+  }).sort((a, b) => b.views - a.views);
+}
+
+// followers now and since the first day in the rows
+export function followerPulse(rows) {
+  const list = (rows ?? []).filter((r) => num(r.followers) != null).sort((a, b) => a.day.localeCompare(b.day));
+  if (!list.length) return null;
+  const last = list.at(-1), prev = list.at(-2);
+  return { followers: num(last.followers), gained: prev ? num(last.followers) - num(prev.followers) : null };
+}

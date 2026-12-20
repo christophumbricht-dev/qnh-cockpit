@@ -1,5 +1,7 @@
 # «Bei anderen» einrichten – Kommentar-Vorschläge für fremde Posts
 
+> **Abgeschaltet seit 20.12.2026** (Christoph: hat wenig gebracht). 92 Kommentare, kein messbarer Zuwachs. Der Reiter ist weg, `outreach_settings.enabled` steht auf `false`. An seiner Stelle steht im Reel-Labor «Heute kommentieren», ohne KI. **Schritt 5 gilt weiter:** Der Facebook-Zugang liest die Zahlen anderer Instagram-Konten für das Reel-Labor und muss alle 60 Tage erneuert werden.
+
 Das Cockpit schaut zweimal täglich bei Accounts und Hashtags vorbei, die du beobachtest, und lässt Claude pro neuem Post einen Kommentar vorschlagen. Du findest die Vorschläge unter **Social → «Bei anderen»**, passt sie an und tippst **«Kopieren & öffnen»**: Der Text ist in der Zwischenablage, Instagram öffnet den Post, du fügst ein und postest **selbst**. Danach **«Erledigt ✓»**.
 
 **Was das Cockpit nie tut:** kommentieren, liken oder folgen. Meta erlaubt Kommentare unter fremden Posts über die Schnittstelle gar nicht, und ein Bot würde gegen die Instagram-Regeln verstossen.

@@ -41,8 +41,8 @@ export async function loadSocial() {
   // what is already on Instagram (from the daily statistics; empty until that is set up)
   const seen = await sb().from("social_media_stats").select("media_id, account_id, caption, posted_at, permalink").order("day", { ascending: false }).limit(500);
   const published = [...new Map((seen.data ?? []).map((m) => [m.media_id, m])).values()];
-  const [comments, outreach] = await Promise.all([loadComments(), loadOutreach()]);
-  return { accounts: must(accounts, "accounts"), posts: rows, locations: places.data ?? [], published, comments, outreach };
+  const comments = await loadComments();
+  return { accounts: must(accounts, "accounts"), posts: rows, locations: places.data ?? [], published, comments };
 }
 
 // ---------- comment inbox (table from migration 20261020100000_social_comments.sql) ----------
@@ -91,62 +91,40 @@ export function subscribeComments(onChange) {
   return () => sb().removeChannel(channel);
 }
 
-// ---------- «Bei anderen»: comment suggestions for other creators' posts (migration 20261021140000_social_outreach.sql) ----------
-// Nothing here posts anything: Christoph copies a suggestion and comments himself in the Instagram app.
-const OUT_ITEM_COLS = "id, source, username, permalink, caption, media_type, image_url, posted_at, like_count, comments_count, status, draft, alt_draft, reason, cost_usd, drafted_at, done_at";
-// null = not set up yet (migration missing); outreachError keeps the database's answer
-export let outreachError = null;
-export async function loadOutreach() {
-  if (DEMO) return demo.outreach();
-  const since = new Date(Date.now() - 45 * 864e5).toISOString();
-  const [settings, watch, items, months] = await Promise.all([
-    sb().from("outreach_settings").select("enabled, daily_limit, monthly_budget_usd, model, rules, ig_username, token_expires_at, last_run_at, last_error").maybeSingle(),
-    sb().from("outreach_watch").select("id, kind, value, active, last_checked_at, last_error").order("created_at"),
-    sb().from("outreach_items").select(OUT_ITEM_COLS).in("status", ["proposed", "done", "dismissed"]).gte("drafted_at", since).order("drafted_at", { ascending: false }).limit(300),
-    sb().from("outreach_cost_months").select("month, calls, suggestions, usd").order("month", { ascending: false }).limit(24),
+// ---------- «Heute kommentieren» and the numbers of the start page (Christoph 20.12.2026) ----------
+// Nothing here posts anything: Christoph opens the reel and comments himself in the Instagram app.
+// The log table comes with migration 20261220200000_reel_rules.sql; log = null until it is there.
+export async function loadCommentTargets() {
+  if (DEMO) return demo.commentTargets();
+  const since = new Date(Date.now() - 48 * 36e5).toISOString();
+  const [channels, log] = await Promise.all([
+    sb().from("competitor_channels").select("id, handle, title, subscribers").eq("platform", "instagram").eq("active", true),
+    sb().from("reel_comment_log").select("video_id, status, created_at").gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(500),
   ]);
-  const err = settings.error ?? watch.error ?? items.error ?? months.error;
-  outreachError = err ? [err.code, err.message].filter(Boolean).join(": ") : null;
-  if (err || !settings.data) return null;
-  return { settings: settings.data, watch: watch.data, items: items.data, months: months.data };
+  const ids = must(channels, "channels").map((c) => c.id);
+  const videos = ids.length ? must(await sb().from("competitor_videos").select("video_id, competitor_id, title, published_at, permalink").in("competitor_id", ids).gte("published_at", since).order("published_at", { ascending: false }).limit(60), "videos") : [];
+  return { channels: channels.data, videos, log: log.error ? null : log.data };
 }
-export async function saveOutreachSettings(patch) {
-  if (DEMO) return demo.outreachSettings(patch);
-  must(await sb().from("outreach_settings").update(patch).eq("id", true), "outreach");
+export async function logComment(videoId, status) {
+  if (DEMO) return demo.logComment(videoId, status);
+  must(await sb().from("reel_comment_log").upsert({ video_id: videoId, status }), "comment log");
 }
-export async function addWatch(kind, value) {
-  if (DEMO) return demo.addWatch(kind, value);
-  must(await sb().from("outreach_watch").insert({ kind, value }), "watch");
+// the Facebook token reads the Instagram numbers of other accounts (Vault, docs/social-outreach.md, step 5)
+export async function metaTokenExpiry() {
+  if (DEMO) return null;
+  return (await sb().from("outreach_settings").select("token_expires_at").maybeSingle()).data?.token_expires_at ?? null;
 }
-export async function removeWatch(id) {
-  if (DEMO) return demo.removeWatch(id);
-  must(await sb().from("outreach_watch").delete().eq("id", id), "watch");
-}
-export async function setWatchActive(id, active) {
-  if (DEMO) return demo.watchActive(id, active);
-  must(await sb().from("outreach_watch").update({ active }).eq("id", id), "watch");
-}
-export async function setOutreachStatus(id, status, draft) {
-  const patch = draft === undefined ? { status } : { status, draft };
-  if (DEMO) return demo.outreachItem(id, patch);
-  must(await sb().from("outreach_items").update(patch).eq("id", id), "suggestion");
-}
-export async function saveOutreachDraft(id, draft) {
-  if (DEMO) return demo.outreachItem(id, { draft });
-  must(await sb().from("outreach_items").update({ draft }).eq("id", id), "suggestion");
-}
-// German translation of a suggestion (cheap Claude call on the server, cost counts to the budget)
-export async function translateOutreach(id, text) {
-  if (DEMO) return `(Deutsch) ${text}`;
-  return (await op({ op: "outreach-translate", item_id: id, text })).text ?? "";
-}
-export const runOutreach = async () => (DEMO ? demo.runOutreach() : op({ op: "outreach" }));
-export function subscribeOutreach(onChange) {
-  if (DEMO) return demo.subscribe(onChange);
-  const channel = sb().channel("social-outreach")
-    .on("postgres_changes", { event: "*", schema: "public", table: "outreach_items" }, onChange)
-    .subscribe();
-  return () => sb().removeChannel(channel);
+// followers and views of @leesidelab and its reels of the last 5 days, only the columns the start page shows
+export async function loadPulse() {
+  if (DEMO) return demo.pulse();
+  const day = (back) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10);
+  const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle(), "account");
+  if (!acc) return null;
+  const [account, reels] = await Promise.all([
+    sb().from("social_account_stats").select("day, views:metrics->views, followers:metrics->followers_count").eq("account_id", acc.id).gte("day", day(4)).order("day"),
+    sb().from("social_media_stats").select("media_id, day, kind, caption, permalink, posted_at, views:metrics->views, skip:metrics->reels_skip_rate").eq("account_id", acc.id).eq("kind", "REELS").gte("day", day(2)).gte("posted_at", new Date(Date.now() - 5 * 864e5).toISOString()).limit(60),
+  ]);
+  return { account: must(account, "account stats"), reels: must(reels, "reel stats") };
 }
 
 // story images named in a to-do ("Bild s1-beta") – uploaded by `npm run social -- import` to assets/<name>.jpg

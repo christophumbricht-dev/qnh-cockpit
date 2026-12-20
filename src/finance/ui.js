@@ -279,8 +279,7 @@ export function createFinance({ S, render, toast, errorText, scopes, scopeBadge 
       <div class="goal-track"><span class="out-budget-fill${pct >= 90 ? " hot" : ""}" style="width:${pct}%"></span></div>
       ${older.length ? `<ul class="fin-api-months">${older.map((m) => `<li><span>${esc(monthName(m.month))}</span><span class="mono-num">${esc(usd(m.usd))}</span></li>`).join("")}</ul>` : ""}
       <p class="fc-total"><span>Dieses Jahr</span><b class="mono-num">${esc(usd(c.year))}</b></p>
-      <p class="muted small">Verbrauch nach Token, gerechnet mit den Preisen von Anthropic. Die Aufladungen bei Anthropic (Kreditkarte) erfasst du wie gewohnt als Beleg. Ein/Aus und Budget: Social → «Bei anderen».</p>
-      <a class="link" href="#social/bei-anderen">Zu den Vorschlägen</a>
+      <p class="muted small">Verbrauch nach Token, gerechnet mit den Preisen von Anthropic. Die Aufladungen bei Anthropic (Kreditkarte) erfasst du wie gewohnt als Beleg. Die Vorschläge sind seit dem 20.12.2026 abgeschaltet.</p>
     </div>${voiceCard()}</section>`;
   }
 

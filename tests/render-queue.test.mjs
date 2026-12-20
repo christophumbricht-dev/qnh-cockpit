@@ -1,11 +1,9 @@
-// Render queue of the gaming PC → «An Claude» → Warteschlange: log parsing and rows (scripts/render-lib.mjs), the three
-// lanes (src/queue/logic.js) and the table render_jobs (migration 20261029100000_render_jobs.sql, PGlite).
+// Render queue of the gaming PC: log parsing and rows (scripts/render-lib.mjs) and the table render_jobs (migration 20261029100000_render_jobs.sql, PGlite).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { buildRows, decodeLog, jobTitle, parseLocalStamp, parseLog, zurichTime } from "../scripts/render-lib.mjs";
-import { agendaItems, lanes, span } from "../src/queue/logic.js";
 
 const NOW = Date.parse("2026-10-29T06:00:00Z");          // 07:00 in Zurich (winter time)
 
@@ -55,9 +53,6 @@ test("the queue was stopped during a job: the run counts as aborted, and a stopp
   const stopped = buildRows({ queued: ["43_hz_reel.ps1", "43b_hz_resume.ps1"], runs: parseLog("28.10 21:30 start 43_hz_reel.ps1", NOW),
     status: { auftrag: "43_hz_reel.ps1", warteschlange_laeuft: false }, now: NOW });
   assert.deepEqual(stopped.map((r) => [r.name, r.status, r.position]), [["43_hz_reel.ps1", "queued", 0], ["43b_hz_resume.ps1", "queued", 1]]);
-  const l = lanes({ jobs: stopped, now: NOW });
-  assert.equal(l.halted, true);
-  assert.equal(lanes({ jobs: buildRows({ queued: ["43b_hz_resume.ps1"], runs: parseLog("29.10 06:58 start 43b_hz_resume.ps1", NOW), now: NOW }), now: NOW }).halted, false);
 });
 
 test("job title: first comment line up to the first colon outside «…» and (…)", () => {
@@ -90,39 +85,6 @@ test("rows: running job with the helper's pictures, waiting jobs in order, finis
 });
 
 const iso = (min) => new Date(NOW - min * 60000).toISOString();
-
-test("lanes: running, planned, done (24 h) across the GPU queue, the background runs and the instructions", () => {
-  const l = lanes({
-    now: NOW,
-    jobs: [
-      { name: "43b_hz_resume.ps1", title: "Horizont weiter", status: "running", started_at: iso(10), frames: 900, frames_10min: 20, last_frame_at: iso(1), seen_at: iso(1) },
-      { name: "45_x.ps1", status: "queued", position: 1, seen_at: iso(1) },
-      { name: "44_y.ps1", status: "queued", position: 0, seen_at: iso(1) },
-      { name: "43_hz_reel.ps1", title: "Horizont", status: "failed", started_at: iso(570), finished_at: iso(10), result: "HZ REEL FAILED (pack)", seen_at: iso(1) },
-      { name: "30_old.ps1", status: "done", started_at: iso(3000), finished_at: iso(2900), seen_at: iso(1) },
-    ],
-    runs: [{ id: "r", trigger: "button", status: "queued", requested_at: iso(2) }, { id: "d", trigger: "daily", status: "done", finished_at: iso(100), summary: "3 Ideen" }],
-    inbox: [{ id: "i", body: "Prüf die Rechnungen", status: "doing", created_at: iso(30), updated_at: iso(5) }, { id: "o", body: "Nebel-Serie", status: "open", created_at: iso(20) }],
-  });
-  assert.deepEqual(l.running.map((x) => x.key), ["gpu:43b_hz_resume.ps1", "inbox:i"]);
-  assert.match(l.running[0].sub, /900 Bilder/);
-  assert.deepEqual(l.planned.map((x) => x.key), ["gpu:44_y.ps1", "gpu:45_x.ps1", "run:r", "inbox:o"]);
-  assert.equal(l.planned[0].title, "y");                               // no title: the file name without number
-  assert.deepEqual(l.done.map((x) => x.key), ["gpu:43_hz_reel.ps1", "run:d"]);   // 30_old.ps1 is older than 24 h
-  assert.equal(l.done[0].tone, "fail");
-  assert.equal(l.stale, null);
-});
-
-test("lanes: a running job without a new picture for 20 minutes is marked, a silent gaming PC is reported", () => {
-  const jobs = [{ name: "a.ps1", status: "running", started_at: iso(90), last_frame_at: iso(40), seen_at: iso(30) }];
-  const l = lanes({ jobs, now: NOW });
-  assert.equal(l.running[0].tone, "warn");
-  assert.match(l.running[0].sub, /kein neues Bild seit 40 Min\./);
-  assert.equal(l.stale, "30 Min.");
-  const items = agendaItems({ jobs: [...jobs, { name: "b.ps1", status: "failed", finished_at: iso(5), result: "X FAILED" }], now: NOW });
-  assert.deepEqual(items.map((x) => x.key), ["gpu:b.ps1", "gpu:stale"]);
-  assert.equal(span(80 * 60000), "1 Std. 20 Min.");
-});
 
 test("table render_jobs: admins only, name and status checked, safe to run twice", async () => {
   const read = (f) => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8");

@@ -82,7 +82,7 @@ export function createStore({ S, render, toast, errorText }) {
       const v = s.versions?.[0];
       const [vLabel, vTone] = v ? state(VERSION_STATE, v.state) : [];
       if (v && vTone === "alert") out.push({ app: a, tone: "alert", label: `App Store ${v.version}: ${vLabel}`, href });
-      if (v?.state === "PENDING_DEVELOPER_RELEASE") out.push({ app: a, tone: "info", label: `Version ${v.version} ist genehmigt – jetzt freigeben`, href });
+      if (v?.state === "PENDING_DEVELOPER_RELEASE") out.push({ app: a, tone: "info", waits: true, label: `Version ${v.version} ist genehmigt – jetzt freigeben`, href });
       const b = s.builds?.[0];
       if (b && (["FAILED", "INVALID"].includes(b.processing) || state(BETA_STATE, b.external)[1] === "alert")) {
         out.push({ app: a, tone: "alert", label: `TestFlight-Build ${b.build}: ${b.processing === "VALID" ? state(BETA_STATE, b.external)[0] : "Verarbeitung fehlgeschlagen"}`, href });
