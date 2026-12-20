@@ -114,7 +114,7 @@ export async function metaTokenExpiry() {
   if (DEMO) return null;
   return (await sb().from("outreach_settings").select("token_expires_at").maybeSingle()).data?.token_expires_at ?? null;
 }
-// followers and views of @leesidelab and its reels of the last 5 days, only the columns the start page shows
+// followers and views of @leesidelab and its reels of the last days, only the columns the start page shows
 export async function loadPulse() {
   if (DEMO) return demo.pulse();
   const day = (back) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10);
@@ -122,7 +122,7 @@ export async function loadPulse() {
   if (!acc) return null;
   const [account, reels] = await Promise.all([
     sb().from("social_account_stats").select("day, views:metrics->views, followers:metrics->followers_count").eq("account_id", acc.id).gte("day", day(4)).order("day"),
-    sb().from("social_media_stats").select("media_id, day, kind, caption, permalink, posted_at, views:metrics->views, skip:metrics->reels_skip_rate").eq("account_id", acc.id).eq("kind", "REELS").gte("day", day(2)).gte("posted_at", new Date(Date.now() - 5 * 864e5).toISOString()).limit(60),
+    sb().from("social_media_stats").select("media_id, day, kind, caption, permalink, posted_at, views:metrics->views, skip:metrics->reels_skip_rate").eq("account_id", acc.id).eq("kind", "REELS").gte("day", day(2)).gte("posted_at", new Date(Date.now() - 2.5 * 864e5).toISOString()).order("day", { ascending: false }).limit(100),
   ]);
   return { account: must(account, "account stats"), reels: must(reels, "reel stats") };
 }
