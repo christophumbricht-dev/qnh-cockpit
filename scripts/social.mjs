@@ -11,6 +11,7 @@
 //   npm run social -- todo-clear [--dry]  empty the to-do notes of drafts/planned/failed posts (backup in pakete/)
 //   npm run social -- konkurrenz [--shorts] [--tage 60] [--json] [--holen]   what stands out at other YouTube channels (social-competitors.mjs)
 //   npm run social -- ig-analyse <name> [--json] [--out datei.json]   all public posts of another Instagram account, read only (social-ig-analyse.mjs)
+//   npm run social -- ausreisser [--tage 7] [--json] | woche <YYYY-MM-DD> --datei note.md   outliers of the watched channels, weekly note (social-outliers.mjs)
 //   npm run social -- lektion "Titel" [--text …] [--beleg …] [--quelle …] | lektion list   Reel-Labor lessons (social-lessons.mjs)
 //   npm run social -- regeln                                              copies the reel rules of 03_Social into the Reel-Labor (social-rules.mjs)
 //   npm run social -- playlists <regeln.json> [--dry]   YouTube playlists from rules (social-playlists.mjs)
@@ -31,6 +32,7 @@ import { comments } from "./social-comments.mjs";
 import { playlists } from "./social-playlists.mjs";
 import { competitors } from "./social-competitors.mjs";
 import { igAnalyse } from "./social-ig-analyse.mjs";
+import { outlierList, saveWeek } from "./social-outliers.mjs";
 import { lessons } from "./social-lessons.mjs";
 import { syncRules } from "./social-rules.mjs";
 import { storage } from "./social-storage.mjs";
@@ -187,7 +189,7 @@ async function todoClear(sb, a) {
   console.log(`\n${done} von ${rows.length} Notizen geleert. Sicherung: ${backup}`);
 }
 
-export const COMMANDS = ["status", "import", "stats", "comments", "todo-clear", "platzhalter", "konkurrenz", "playlists", "speicher", "ig-analyse", "lektion", "regeln"];
+export const COMMANDS = ["status", "import", "stats", "comments", "todo-clear", "platzhalter", "konkurrenz", "playlists", "speicher", "ig-analyse", "lektion", "regeln", "ausreisser", "woche"];
 
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
@@ -200,6 +202,8 @@ async function main() {
   if (cmd === "stats") return stats(await signedIn(), args(process.argv.slice(3), ["json", "refresh"]));
   if (cmd === "regeln") return syncRules(await signedIn());
   if (cmd === "lektion") return lessons(await signedIn(), args(process.argv.slice(3)));
+  if (cmd === "ausreisser") return outlierList(await signedIn(), args(process.argv.slice(3), ["json"]));
+  if (cmd === "woche") return saveWeek(await signedIn(), args(process.argv.slice(3)));
   if (cmd === "ig-analyse") return igAnalyse(await signedIn(), args(process.argv.slice(3), ["json"]));
   if (cmd === "konkurrenz") return competitors(await signedIn(), args(process.argv.slice(3), ["json", "shorts", "holen"]));
   if (cmd === "comments") return comments(await signedIn(), args(process.argv.slice(3), ["json", "all", "clear"]));

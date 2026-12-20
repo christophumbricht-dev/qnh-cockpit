@@ -56,6 +56,8 @@ Rechts stehen die nächsten Beiträge («Diese Woche auf Sendung») und die «Re
 
 **Reel-Labor**
 - **Heute kommentieren:** höchstens drei neue Beiträge der grossen Kanäle, die wir beobachten. Du öffnest sie, kommentierst von Hand in Instagram und hakst ab. Ohne KI, ohne Kosten. Test in den ersten zwei Januarwochen.
+- **Wochen-Auswertung:** Was die Ausreisser gemeinsam haben und was wir bei uns ändern (Claude schreibt sie jeden Montag), dazu die Ausreisser der letzten 7 Tage (mindestens 10-mal so viele Likes oder Kommentare wie üblich auf dem Kanal) und unsere eigenen Reels.
+- **Kanal antippen:** Follower über die Zeit (ab 20.12.2026, ältere Zahlen gibt Instagram nicht heraus) und alle Beiträge im Vergleich zum Üblichen.
 - Ziel, aktuelle Reel-Regeln, unsere stärksten Reels, Auffälliges bei anderen Kanälen, Lernlog, beobachtete Instagram-Kanäle und die YouTube-Konkurrenz (auf Knopfdruck).
 
 **Statistik**

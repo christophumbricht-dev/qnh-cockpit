@@ -294,7 +294,7 @@ blockquote { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--li
 .curves-card .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 6px; }
 .curves-legend .key { margin-right: 6px; }
 .curves-table { min-width: 520px; }
-.tip { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 60; background: var(--ink); color: var(--surface); font-size: 13px; padding: 5px 9px; border-radius: 6px; white-space: nowrap; }
+.tip { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 60; background: var(--ink); color: var(--surface); font-size: 13px; padding: 5px 9px; border-radius: 6px; max-width: min(340px, calc(100vw - 16px)); }
 
 /* ---- search palette ---- */
 .pal-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(7, 17, 27, 0.45); backdrop-filter: blur(2px); display: grid; justify-items: center; align-items: start; padding: 12vh 16px 16px; }
@@ -1318,3 +1318,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .lab-talk li span.muted { display: block; }
 .lab-talk-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .air-what a { color: inherit; }
+.lab-open { text-align: left; padding: 0; font: inherit; }
+.lab-channel { padding: 4px 0 12px; max-width: 760px; }
+.lab-channel h4 { margin: 14px 0 4px; }
+.chart .lab-ten { stroke: var(--series); stroke-dasharray: 4 4; }
+.chart .lab-dot { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.chart .lab-dot.on { fill: var(--series); stroke: var(--series); }
+@media (max-width: 600px) { .lab-chart .tick { font-size: 22px; } .lab-chart .lab-dot { stroke-width: 2.5; } }

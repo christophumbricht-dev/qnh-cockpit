@@ -311,20 +311,26 @@ export async function addCompetitor(handle, note = "", platform = "youtube") {
 // null = not set up yet; labError keeps the answer of the database
 export let labError = null;
 export async function loadLab() {
-  if (DEMO) return { reels: [], channels: [], videos: [], days: [], lessons: [], rules: [] };
+  if (DEMO) return demo.lab();
   const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);   // the latest numbers of every reel
   const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle(), "account");
-  const [channels, lessons, rules, short] = await Promise.all([
+  const [channels, lessons, rules, short, weeks] = await Promise.all([
     sb().from("competitor_channels").select(COMP_COLS).eq("platform", "instagram").order("created_at"),
     sb().from("reel_lessons").select("id, created_at, source, title, body, evidence, status").order("created_at", { ascending: false }).limit(200),
     sb().from("reel_rules").select("slug, title, updated_at").order("position"),   // long texts only when opened
     sb().from("reel_rules").select("body").eq("slug", "kurz").maybeSingle(),
+    sb().from("reel_week_notes").select("week, body, updated_at").order("week", { ascending: false }).limit(8),
   ]);
   const err = channels.error ?? lessons.error;
   labError = err ? [err.code, err.message].filter(Boolean).join(": ") : null;
   if (err) return null;
   const ids = channels.data.map((c) => c.id);
-  const videos = ids.length ? must(await sb().from("competitor_videos").select("video_id, competitor_id, title, published_at, is_short, permalink").in("competitor_id", ids).order("published_at", { ascending: false }).limit(1000), "competitor videos") : [];
+  const videos = [];   // in pages: nine channels already have over 600 posts, a request gives at most 1000
+  for (let from = 0; ids.length && from < 4000; from += 1000) {
+    const page = must(await sb().from("competitor_videos").select("video_id, competitor_id, title, published_at, is_short, permalink").in("competitor_id", ids).order("published_at", { ascending: false }).order("video_id").range(from, from + 999), "competitor videos");
+    videos.push(...page);
+    if (page.length < 1000) break;
+  }
   const days = [], reels = [];
   const vids = videos.map((v) => v.video_id);
   for (let i = 0; i < vids.length; i += 150) {   // only the Instagram posts, a few ids per request (URL length)
@@ -336,11 +342,17 @@ export async function loadLab() {
     if (page.length < 1000) break;
   }
   // rules: null = table not there yet, the rest of the page still works
-  return { reels, channels: channels.data, videos, days, lessons: lessons.data, rules: rules.error ? null : rules.data, rulesShort: short.data?.body ?? "" };
+  return { reels, channels: channels.data, videos, days, lessons: lessons.data, rules: rules.error ? null : rules.data, rulesShort: short.data?.body ?? "", weeks: weeks.error ? null : weeks.data };
 }
 export async function loadRule(slug) {
   if (DEMO) return "";
   return must(await sb().from("reel_rules").select("body").eq("slug", slug).single(), "rules").body;
+}
+// followers per day of one watched channel; null = table not there yet
+export async function loadChannelDays(id) {
+  if (DEMO) return demo.channelDays(id);
+  const r = await sb().from("competitor_channel_days").select("day, followers").eq("competitor_id", id).order("day", { ascending: false }).limit(730);
+  return r.error ? null : r.data.reverse();
 }
 export async function setLessonStatus(id, status) {
   if (DEMO) return;

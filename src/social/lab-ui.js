@@ -5,13 +5,15 @@ import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
 import { fmtViews } from "./competitors.js";
 import { rulesHtml } from "./rules.js";
-import { bestVsWeak, commentTargets, COMMENTS_PER_DAY, goalSummary, GOAL, igStandouts, LESSON_SOURCE, LESSON_STATUS, ourReels, parseIgHandle } from "./lab.js";
+import { followerSvg, momentumSvg } from "./lab-charts.js";
+import { bestVsWeak, channelReels, commentTargets, COMMENTS_PER_DAY, goalSummary, GOAL, igStandouts, LESSON_SOURCE, LESSON_STATUS, ourReels, ourWeek, outliers, parseIgHandle } from "./lab.js";
 
 const firstLine = (t, max = 90) => { const l = String(t ?? "").split("\n")[0].trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
+const weekName = (day) => `Woche ab ${new Date(`${day}T12:00:00Z`).toLocaleDateString("de-CH", { day: "numeric", month: "numeric", timeZone: "UTC" })}`;
 const fmt1 = (x) => (x == null ? "–" : x.toLocaleString("de-CH", { maximumFractionDigits: x >= 100 ? 0 : 1 }));
 
 export function createLab({ S, render, toast, errorText, youtube }) {
-  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen", rule: null, ruleText: {}, targets: null, tokenEnds: null, youtube: false };
+  S.social.lab = { value: undefined, loading: false, input: "", note: "", running: false, filter: "offen", rule: null, ruleText: {}, targets: null, tokenEnds: null, youtube: false, channel: null, followers: {}, week: 0 };
   const st = () => S.social.lab;
 
   async function load(force = false) {
@@ -36,7 +38,7 @@ export function createLab({ S, render, toast, errorText, youtube }) {
         ${data.labError ? `<p class="note small">Antwort der Datenbank: <code>${esc(data.labError)}</code></p>` : ""}</section>`;
     }
     const reels = ourReels(s.value.reels);
-    return commentCard() + goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard() + youtubeCard();
+    return commentCard() + weekCard(reels) + goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels) + standoutCard() + lessonsCard() + channelsCard() + youtubeCard();
   }
 
   // replaces the old tab «Bei anderen» (Christoph 20.12.2026): no AI, he opens the reel and comments by hand
@@ -121,6 +123,54 @@ export function createLab({ S, render, toast, errorText, youtube }) {
       ${rows ? `<ol class="lab-list">${rows}</ol>` : `<p class="note small">${videos.length ? "Gerade sticht nichts heraus." : "Noch keine Zahlen. Sie kommen mit dem nächsten Tageslauf oder mit «Jetzt holen»."}</p>`}</section>`;
   }
 
+  const times = (x) => (x == null ? "–" : `${x >= 10 ? num(Math.round(x)) : fmt1(x)}×`);
+  function postRow(v, handle) {
+    const why = [v.byLikes ? `<b class="kon-factor">${times(v.likeX)}</b> üblich bei den Likes` : "", v.byComments ? `<b class="kon-factor">${times(v.commentX)}</b> üblich bei den Kommentaren` : ""].filter(Boolean).join(", ")
+      || `${times(v.score)} üblich`;
+    return `<li><a href="${esc(v.permalink ?? "#")}" target="_blank" rel="noopener noreferrer"><b>${esc(firstLine(v.title) || "Ohne Text")}</b></a>
+      <span class="muted small">${handle ? `${esc(handle)} · ` : ""}${esc(relTime(v.published_at))} · ${why} · ${v.likes != null ? `${esc(fmtViews(v.likes))} Likes · ` : ""}${esc(fmtViews(v.comments ?? 0))} Kommentare${v.perDay > 0 ? ` · gerade +${esc(fmtViews(v.perDay))} Likes pro Tag` : ""}</span></li>`;
+  }
+
+  // once a week: what went through the roof elsewhere, how our own week went, and what we change because of it
+  function weekCard(reels) {
+    const { channels, videos, days, weeks } = st().value;
+    const hits = outliers(channels, videos, days, { days: 7 });
+    const own = ourWeek(reels);
+    const i = Math.min(st().week, Math.max(0, (weeks?.length ?? 0) - 1));
+    const note = weeks?.[i];
+    const nav = weeks?.length > 1 ? `<div class="lab-rule-btns">${weeks.map((w, n) => `<button class="btn ghost small-btn" data-action="soc-lab-week" data-value="${n}" aria-pressed="${n === i}">${esc(weekName(w.week))}</button>`).join("")}</div>` : "";
+    return `<section class="card"><h2>Wochen-Auswertung</h2>
+      ${note ? `<p class="muted small">${esc(weekName(note.week))} · geschrieben ${esc(relTime(note.updated_at))}</p><div class="lab-rules">${rulesHtml(note.body)}</div>${nav}`
+        : `<p class="note small">${weeks ? "Noch keine Auswertung geschrieben. Claude macht sie jeden Montag." : "Noch nicht eingerichtet: Migration <code>20261220200000_reel_rules.sql</code> einspielen."}</p>`}
+      <h3>Ausreisser der letzten 7 Tage</h3>
+      <p class="muted small">Mindestens 10-mal so viele Likes oder Kommentare wie üblich auf diesem Kanal. Aufrufe zeigt Instagram bei fremden Konten nicht.</p>
+      ${hits.length ? `<ol class="lab-list">${hits.slice(0, 8).map((v) => postRow(v, v.handle)).join("")}</ol>` : `<p class="note small">Diese Woche keiner.</p>`}
+      <h3>Unsere Reels der letzten 7 Tage</h3>
+      ${own.list.length ? `<ol class="lab-list">${own.list.slice(0, 5).map((r) => `<li><a href="${esc(r.permalink ?? "#")}" target="_blank" rel="noopener noreferrer"><b>${esc(firstLine(r.caption))}</b></a>
+        <span class="muted small">${esc(fmtViews(r.views))} Aufrufe · <b class="kon-factor">${times(r.factor)}</b> üblich · weggewischt ${esc(fmt1(r.skip))} %</span></li>`).join("")}</ol>` : `<p class="note small">Noch keine Zahlen.</p>`}</section>`;
+  }
+
+  // a channel opened in the table: followers over time, all posts against the usual, the strongest ones
+  function channelDetail(ch) {
+    const s = st();
+    const { posts, usual } = channelReels(ch.id, s.value.videos, s.value.days);
+    const rows = s.followers[ch.id];
+    const line = rows ? followerSvg(rows, ch.handle) : "";
+    const first = rows?.[0], last = rows?.at(-1);
+    const gained = rows?.length > 1 ? last.followers - first.followers : null;
+    const followers = rows === undefined ? `<p class="muted small">Lade …</p>`
+      : rows === null ? `<p class="note small">Der Verlauf braucht die Migration <code>20261220200000_reel_rules.sql</code>.</p>`
+        : line ? `<p class="small">${gained >= 0 ? "+" : "−"}${num(Math.abs(gained))} Follower seit ${esc(new Date(`${first.day}T12:00:00Z`).toLocaleDateString("de-CH"))}</p>${line}`
+          : `<p class="note small">Der Verlauf beginnt ${first ? `am ${esc(new Date(`${first.day}T12:00:00Z`).toLocaleDateString("de-CH"))}` : "mit dem nächsten Tageslauf"}. Ältere Zahlen gibt Instagram nicht heraus.</p>`;
+    const strong = posts.filter((p) => p.score != null).sort((a, b) => (b.hit - a.hit) || b.score - a.score);
+    const hits = strong.filter((p) => p.hit).length;
+    const chart = momentumSvg(posts, ch.handle);
+    return `<div class="lab-channel"><h4>Follower</h4>${followers}
+      <h4>Welche Beiträge Schwung hatten</h4>
+      ${chart ? `<p class="muted small">Jeder Punkt ist ein Beitrag. 1× ist das Übliche auf diesem Kanal${usual.likes != null ? ` (${num(Math.round(usual.likes))} Likes)` : ", hier nach Kommentaren, weil der Kanal seine Likes versteckt"}. Ausgefüllt: mindestens 10×. Antippen zeigt den Titel.</p>${chart}` : `<p class="note small">Noch zu wenige Beiträge.</p>`}
+      ${strong.length ? `<p class="small">${hits ? `${num(hits)} von ${num(posts.length)} Beiträgen liegen bei 10× oder mehr.` : "Noch kein Beitrag bei 10×."} Die stärksten:</p><ol class="lab-list">${strong.slice(0, 5).map((p) => postRow(p)).join("")}</ol>` : ""}</div>`;
+  }
+
   function lessonsCard() {
     const s = st();
     const all = s.value.lessons;
@@ -141,15 +191,15 @@ export function createLab({ S, render, toast, errorText, youtube }) {
   function channelsCard() {
     const s = st();
     const rows = s.value.channels.map((c) => `<tr class="${c.active ? "" : "muted"}">
-        <td><a href="https://www.instagram.com/${esc(c.handle.slice(1))}/" target="_blank" rel="noopener noreferrer"><b>${esc(c.title || c.handle)}</b></a><br><span class="muted small">${esc(c.handle)}${c.note ? ` · ${esc(c.note)}` : ""}</span>
+        <td><button class="link lab-open" data-action="soc-lab-channel" data-id="${esc(c.id)}" aria-expanded="${s.channel === c.id}"><b>${esc(c.title || c.handle)}</b></button><br><span class="muted small"><a href="https://www.instagram.com/${esc(c.handle.slice(1))}/" target="_blank" rel="noopener noreferrer">${esc(c.handle)}</a>${c.note ? ` · ${esc(c.note)}` : ""}</span>
           ${c.last_error ? `<br><span class="error small">${esc(c.last_error)}</span>` : ""}</td>
         <td class="num">${c.subscribers != null ? esc(fmtViews(c.subscribers)) : "–"}</td>
         <td class="num">${c.last_checked_at ? esc(relTime(c.last_checked_at)) : "–"}</td>
         <td class="kon-acts"><button class="link" data-action="soc-lab-active" data-id="${esc(c.id)}" data-value="${c.active ? "0" : "1"}">${c.active ? "Pause" : "Wieder an"}</button>
-          <button class="link" data-action="soc-lab-remove" data-id="${esc(c.id)}">Entfernen</button></td></tr>`).join("");
+          <button class="link" data-action="soc-lab-remove" data-id="${esc(c.id)}">Entfernen</button></td></tr>${s.channel === c.id ? `<tr><td colspan="4">${channelDetail(c)}</td></tr>` : ""}`).join("");
     return `<section class="card"><div class="kon-head-row"><h3>Beobachtete Instagram-Kanäle</h3>
         <button class="btn ghost" data-action="soc-lab-run"${s.running ? " disabled" : ""}>${s.running ? "Hole …" : "Jetzt holen"}</button></div>
-      <p class="muted small">Öffentliche Zahlen der letzten 100 Beiträge, einmal pro Tag. Nur Business- und Creator-Konten.</p>
+      <p class="muted small">Öffentliche Zahlen der letzten 100 Beiträge, einmal pro Tag. Nur Business- und Creator-Konten. Tippe auf einen Kanal für Verlauf und stärkste Beiträge.</p>
       <div class="table-wrap"><table class="kon-table"><thead><tr><th>Kanal</th><th class="num">Follower</th><th class="num">Geholt</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <form class="kon-add" data-form="soc-lab-add">
         <input name="soc-lab-handle" placeholder="@kanal oder Instagram-Link" value="${esc(s.input)}" autocomplete="off" aria-label="Kanal">
@@ -171,6 +221,17 @@ export function createLab({ S, render, toast, errorText, youtube }) {
       case "soc-lab-talk":
         try { await data.logComment(el.dataset.id, el.dataset.value); s.targets = await data.loadCommentTargets(); } catch (err) { toast(errorText(err)); }
         render(); return true;
+      case "soc-lab-week": s.week = Number(el.dataset.value) || 0; render(); return true;
+      case "soc-lab-channel": {
+        const id = el.dataset.id;
+        s.channel = s.channel === id ? null : id;
+        render();
+        if (s.channel && !s.followers[id]) {
+          try { s.followers[id] = await data.loadChannelDays(id); } catch (err) { s.followers[id] = []; toast(errorText(err)); }
+          render();
+        }
+        return true;
+      }
       case "soc-lab-youtube": s.youtube = !s.youtube; render(); return true;
       case "soc-lab-rule": {
         const slug = el.dataset.value;

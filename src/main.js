@@ -802,7 +802,9 @@ function trendView(a) {
 
 // hover layer: crosshair (+ dot on lines) and a tooltip that follows the pointer
 const tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip", role: "tooltip" }));
-root.addEventListener("pointermove", (e) => {
+root.addEventListener("pointermove", showTip);
+root.addEventListener("pointerdown", showTip);   // a tap on the phone does not move the pointer
+function showTip(e) {
   const hit = e.target.closest?.(".hit");
   if (!hit) return hideTip();
   const svg = hit.ownerSVGElement;
@@ -819,8 +821,9 @@ root.addEventListener("pointermove", (e) => {
   tip.style.display = "block";
   const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8);
   tip.style.transform = `translate(${x}px, ${e.clientY - tip.offsetHeight - 10}px)`;
-});
-root.addEventListener("pointerleave", hideTip);
+}
+root.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") hideTip(); });   // after a tap it stays until the next one
+addEventListener("scroll", () => hideTip(), { passive: true, capture: true });
 function hideTip() {
   tip.style.display = "none";
   for (const el of root.querySelectorAll(".cross, .dot")) el.setAttribute("visibility", "hidden");

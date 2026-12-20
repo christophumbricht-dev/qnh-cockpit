@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestVsWeak, commentTargets, followerPulse, goalSummary, igStandouts, ourReels, parseIgHandle, yesterdaysReels } from "../src/social/lab.js";
+import { bestVsWeak, commentTargets, followerPulse, goalSummary, igStandouts, ourReels, parseIgHandle, yesterdaysReels, channelReels, ourWeek, outliers } from "../src/social/lab.js";
+import { followerSvg, momentumSvg } from "../src/social/lab-charts.js";
 
 const now = new Date("2026-12-19T12:00:00Z");
 const row = (id, day, views, extra = {}) => ({ media_id: id, day, kind: "REELS", posted_at: "2026-12-01T12:00:00Z", caption: `c${id}`, permalink: `https://www.instagram.com/reel/${id}/`, metrics: { views, shares: views / 100, saved: views / 50, reels_skip_rate: 40, ig_reels_avg_watch_time: 9000, ...extra } });
@@ -73,4 +74,31 @@ test("followerPulse: now and the change since the day before", () => {
   assert.deepEqual(followerPulse([{ day: "2026-12-19", followers: 2212 }, { day: "2026-12-18", followers: 2197 }]), { followers: 2212, gained: 15 });
   assert.deepEqual(followerPulse([{ day: "2026-12-19", followers: 5 }]), { followers: 5, gained: null });
   assert.equal(followerPulse([]), null);
+});
+
+test("channelReels: 10 times the usual is a hit, small counts and hidden likes do not fool it", () => {
+  const now = "2026-12-20T12:00:00Z";
+  const videos = Array.from({ length: 7 }, (_, i) => ({ video_id: `v${i}`, competitor_id: "c", title: `T${i}`, published_at: `2026-12-${String(10 + i).padStart(2, "0")}T12:00:00Z` }));
+  const days = videos.map((v, i) => ({ video_id: v.video_id, day: "2026-12-20", likes: i === 6 ? 2000 : 100, comments: i === 5 ? 40 : i === 4 ? 25 : 2 }));
+  days.push({ video_id: "v6", day: "2026-12-18", likes: 1000, comments: 1 });
+  const { usual, posts } = channelReels("c", videos, days, now);
+  assert.deepEqual(usual, { likes: 100, comments: 2 });
+  assert.deepEqual(posts.filter((p) => p.hit).map((p) => [p.video_id, p.byLikes, p.byComments]), [["v5", false, true], ["v6", true, false]]);
+  assert.equal(posts[6].perDay, 500);
+  const hidden = channelReels("c", videos, days.map((d) => ({ ...d, likes: null })), now);
+  assert.equal(hidden.usual.likes, null);
+  assert.deepEqual(hidden.posts.filter((p) => p.hit).map((p) => p.video_id), ["v5"]);
+  const list = outliers([{ id: "c", platform: "instagram", handle: "@c" }], videos, days, { now, days: 4.5 });
+  assert.deepEqual(list.map((p) => [p.handle, p.video_id]), [["@c", "v6"]]);
+});
+test("ourWeek: hook versions count once, against the usual views", () => {
+  const r = (media_id, caption, views, age) => ({ media_id, caption, views, age });
+  const w = ourWeek([r("a", "Wake\nx", 900, 2), r("b", "Wake\nx", 3000, 2), r("c", "Old", 1000, 10), r("d", "Old2", 1000, 12)]);
+  assert.deepEqual([w.usual, w.list.map((x) => [x.media_id, x.factor])], [1000, [["b", 3]]]);
+});
+test("charts: followers need two days, the tooltip is escaped, hits are filled", () => {
+  assert.equal(followerSvg([{ day: "2026-12-20", followers: 5 }]), "");
+  assert.match(followerSvg([{ day: "2026-12-20", followers: 1000 }, { day: "2026-12-21", followers: 1250 }], "@c"), /\(\+250\)/);
+  const svg = momentumSvg([{ title: "<b>", published_at: "2026-12-01T00:00:00Z", score: 1, hit: false }, { title: "x", published_at: "2026-12-02T00:00:00Z", score: 20, hit: true }], "@c");
+  assert.ok(svg.includes("&lt;b&gt;") && !svg.includes("<b>") && svg.includes("lab-dot on") && !/NaN/.test(svg));
 });

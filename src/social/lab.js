@@ -146,3 +146,56 @@ export function followerPulse(rows) {
   const last = list.at(-1), prev = list.at(-2);
   return { followers: num(last.followers), gained: prev ? num(last.followers) - num(prev.followers) : null };
 }
+
+// ---------- one watched channel and the outliers of the week (Christoph 20.12.2026) ----------
+// «Ausreisser»: at least 10 times the usual likes or comments of the channel (median of its posts). Small channels have
+// a median of 2 comments, so a floor keeps chance out.
+export const HIT = { factor: 10, minLikes: 500, minComments: 30 };
+export function channelReels(channelId, videos, days, now = new Date()) {
+  const rowsOf = new Map();
+  for (const d of days ?? []) (rowsOf.get(d.video_id) ?? rowsOf.set(d.video_id, []).get(d.video_id)).push(d);
+  const posts = (videos ?? []).filter((v) => v.competitor_id === channelId && v.published_at && rowsOf.has(v.video_id)).map((v) => {
+    const rows = rowsOf.get(v.video_id).sort((a, b) => a.day.localeCompare(b.day));
+    const last = rows.at(-1), first = rows[0];
+    const span = (Date.parse(last.day) - Date.parse(first.day)) / DAY;
+    return {
+      ...v, likes: num(last.likes), comments: num(last.comments),
+      perDay: span > 0 && num(last.likes) != null && num(first.likes) != null ? Math.round((last.likes - first.likes) / span) : null,
+      age: (new Date(now).getTime() - new Date(v.published_at).getTime()) / DAY,
+    };
+  });
+  const usual = {
+    likes: median(posts.map((p) => p.likes).filter((x) => x != null)),
+    comments: median(posts.map((p) => p.comments).filter((x) => x != null)),
+  };
+  const enough = posts.length >= 5;
+  return {
+    usual,
+    posts: posts.map((p) => {
+      const likeX = enough && usual.likes ? (p.likes ?? 0) / usual.likes : null;
+      const commentX = enough && p.comments != null ? p.comments / Math.max(1, usual.comments ?? 0) : null;
+      const byLikes = likeX >= HIT.factor && p.likes >= HIT.minLikes;
+      const byComments = commentX >= HIT.factor && p.comments >= HIT.minComments;
+      return { ...p, likeX, commentX, score: likeX ?? commentX, byLikes, byComments, hit: byLikes || byComments };
+    }),
+  };
+}
+
+// outliers of all watched channels posted in the last `days` days, strongest first
+export function outliers(channels, videos, dayRows, { now = new Date(), days = 7 } = {}) {
+  return (channels ?? []).filter((c) => c.platform === "instagram").flatMap((c) =>
+    channelReels(c.id, videos, dayRows, now).posts.filter((p) => p.hit && p.age <= days).map((p) => ({ ...p, handle: c.handle })))
+    .sort((a, b) => Math.max(b.likeX ?? 0, b.commentX ?? 0) - Math.max(a.likeX ?? 0, a.commentX ?? 0));
+}
+
+// our reels of the last `days` days against our usual views (median of the reels older than 3 days); the hook versions
+// of one reel share the caption: the best one counts
+export function ourWeek(reels, days = 7) {
+  const usual = median(reels.filter((r) => r.age >= 3).map((r) => r.views));
+  const best = new Map();
+  for (const r of reels.filter((x) => x.age <= days)) {
+    const key = r.caption.split("\n")[0].trim() || r.media_id;
+    if (!best.has(key) || r.views > best.get(key).views) best.set(key, r);
+  }
+  return { usual, list: [...best.values()].map((r) => ({ ...r, factor: usual ? r.views / usual : null })).sort((a, b) => b.views - a.views) };
+}

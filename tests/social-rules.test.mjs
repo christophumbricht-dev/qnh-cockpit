@@ -51,18 +51,27 @@ create schema if not exists cron; create or replace function cron.schedule(text,
 insert into auth.users values ('${ADMIN}', 'admin@qnh.test'), ('${OTHER}', 'other@qnh.test');`);
   await db.exec(read("20261013100000_social.sql"));
   await db.exec(`insert into public.qnh_admins (user_id) values ('${ADMIN}');`);
+  await db.exec(read("20261030100000_competitors.sql"));
+  await db.exec("update competitor_channels set subscribers = 100, videos = 5, last_checked_at = '2026-12-19T23:30:00Z' where handle = '@74gear'");
   await db.exec(read("20261220200000_reel_rules.sql"));
   await db.exec(read("20261220200000_reel_rules.sql"));
   const as = async (who, sql) => {
     await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${who ?? ""}', false); set role ${who ? "authenticated" : "anon"};`);
     try { return await db.query(sql); } finally { await db.exec("reset role;"); }
   };
+  // followers per day: what is there today (Swiss day), then one row per successful check, none for a failed one
+  await db.exec(`update competitor_channels set subscribers = 130, last_checked_at = '2026-12-21T05:00:00Z', last_error = null where handle = '@74gear';
+    update competitor_channels set last_checked_at = '2026-12-22T05:00:00Z', last_error = 'x' where handle = '@74gear'`);
+  assert.deepEqual((await as(ADMIN, "select day::text, followers::int from competitor_channel_days order by day")).rows, [{ day: "2026-12-20", followers: 100 }, { day: "2026-12-21", followers: 130 }]);
+  await assert.rejects(as(ADMIN, "delete from competitor_channel_days"));
+  await as(ADMIN, "insert into reel_week_notes (week, body) values ('2026-12-14', 'Text')");
+  await assert.rejects(as(ADMIN, "insert into reel_week_notes (week, body) values ('2026-12-15', 'Text')"));
   await as(ADMIN, "insert into reel_rules (slug, title, body) values ('kurz', 'Kurzfassung', '- a')");
   await as(ADMIN, "insert into reel_comment_log (video_id, status) values ('v1', 'skipped')");
   await as(ADMIN, "insert into reel_comment_log (video_id, status) values ('v1', 'done') on conflict (video_id) do update set status = excluded.status");
   assert.equal((await as(ADMIN, "select status from reel_comment_log")).rows[0].status, "done");
   await assert.rejects(as(ADMIN, "insert into reel_comment_log (video_id, status) values ('v2', 'x')"));
-  for (const t of ["reel_rules", "reel_comment_log"]) {
+  for (const t of ["reel_rules", "reel_comment_log", "competitor_channel_days", "reel_week_notes"]) {
     assert.equal((await as(OTHER, `select * from ${t}`)).rows.length, 0);
     await assert.rejects(as(null, `select * from ${t}`));
   }

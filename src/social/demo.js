@@ -162,3 +162,19 @@ export async function addCompetitor(handle, note) {
 export async function removeCompetitor(id) { comp.channels.splice(comp.channels.findIndex((c) => c.id === id), 1); }
 export async function competitorActive(id, active) { comp.channels.find((c) => c.id === id).active = active; }
 export async function runCompetitors() { await wait(600); return { results: comp.channels.filter((c) => c.active).map((c) => ({ handle: c.handle, status: c.last_error ? "failed" : "ok" })) }; }
+
+// Reel-Labor: two invented channels, so the charts can be looked at without the database
+const labDay = (b) => new Date(Date.now() - b * 864e5).toISOString().slice(0, 10);
+export async function lab() {
+  await wait();
+  const channels = [["lab1", "@demo.pilot", "Demo Pilot", 48200], ["lab2", "@demo.school", "Demo Flugschule", 9100]].map(([id, handle, title, subscribers]) => ({ id, platform: "instagram", handle, title, subscribers, note: "", active: true, last_checked_at: new Date().toISOString(), last_error: null }));
+  const videos = [], days = [];
+  for (const c of channels) for (let i = 0; i < 40; i++) {
+    const video_id = `${c.id}-${i}`, likes = i % 13 === 1 ? 9000 + i * 900 : 300 + ((i * 137) % 500);
+    videos.push({ video_id, competitor_id: c.id, title: i % 13 === 1 ? "Could you land this plane?" : `Beitrag ${i + 1}`, published_at: new Date(Date.now() - (i * 2 + 1.5) * 864e5).toISOString(), permalink: "https://www.instagram.com/" });
+    days.push({ video_id, day: labDay(1), likes: Math.round(likes * 0.9), comments: 5 }, { video_id, day: labDay(0), likes, comments: i % 13 === 1 ? 120 : 6 });
+  }
+  const reels = Array.from({ length: 12 }, (_, i) => ({ media_id: `lr${i}`, day: labDay(0), kind: "REELS", permalink: "https://www.instagram.com/", caption: `Demo-Reel ${i + 1}`, posted_at: new Date(Date.now() - (i + 1) * 864e5).toISOString(), metrics: { views: 1200 + ((i * 911) % 6000), reels_skip_rate: 35 + i, shares: i, saved: 2 * i } }));
+  return { reels, channels, videos, days, lessons: [], rules: [], rulesShort: "", weeks: [{ week: labDay(6), body: "**Muster:** Frage an den Zuschauer als Held.\n\n1. Beispiel für eine Änderung", updated_at: new Date().toISOString() }] };
+}
+export async function channelDays(id) { await wait(); return id === "lab2" ? [{ day: labDay(0), followers: 9100 }] : Array.from({ length: 30 }, (_, i) => ({ day: labDay(29 - i), followers: 41000 + i * 180 + (i > 18 ? (i - 18) * 180 : 0) })); }
