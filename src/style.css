@@ -1109,7 +1109,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .st-thumbpick.on { border-color: var(--brand); }
 
 /* YouTube-Ablauf (src/studio/pipeline.js): grey idea, blue draft, orange video, yellow polish, green ready, red = late */
-:root { --pl-grey: #bcccdc; --pl-blue: #4dabf7; --pl-orange: #ff922b; --pl-yellow: #fcc419; --pl-green: #40c057; --pl-trial: #1b6e33; --pl-late: #e03131; }
+:root { --pl-grey: #bcccdc; --pl-blue: #4dabf7; --pl-orange: #ff922b; --pl-yellow: #fcc419; --pl-green: #40c057; --pl-trial: #1b6e33; --pl-story: #b2f2bb; --pl-late: #e03131; }
 .pl-block { margin-bottom: 14px; }
 .pl-block .blk-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .pl-block .st-ch { margin: 10px 0 6px; }
@@ -1119,6 +1119,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-grey { background: var(--pl-grey); } .pl-blue { background: var(--pl-blue); } .pl-orange { background: var(--pl-orange); }
 .pl-yellow { background: var(--pl-yellow); } .pl-green { background: var(--pl-green); }
 .pl-trial { background: var(--pl-trial); }
+.pl-story { background: var(--pl-story); }
 .pl-cell.pl-late { box-shadow: inset 0 0 0 3px var(--pl-late); }
 .pl-you { position: absolute; inset: auto 3px 3px auto; background: #fff; border-radius: 99px; padding: 2px 4px; font-size: 10px; }
 .pl-key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-left: 8px; vertical-align: middle; }
@@ -1281,6 +1282,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .kon-thumb img, .kon-noimg { display: block; width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--line, #d9e2ec); }
 .kon-video.short .kon-thumb img, .kon-video.short .kon-noimg { width: 90px; aspect-ratio: 9 / 16; margin: 0 auto; }
 .kon-factor { color: var(--brand); font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
 .kon-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .kon-table th, .kon-table td { padding: 8px 6px; border-bottom: 1px solid var(--line, #d9e2ec); text-align: left; vertical-align: top; }
 .kon-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1294,6 +1296,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 }
 
 /* Social → Reel-Labor (19.12.2026) */
+.lab-own { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
 .lab-big { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0; }
 .lab-big > div { display: flex; flex-direction: column; gap: 2px; min-width: 140px; }
 .lab-big b { font-family: "Space Grotesk", sans-serif; font-size: 34px; line-height: 1.1; }

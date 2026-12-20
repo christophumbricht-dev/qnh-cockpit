@@ -211,7 +211,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       const tip = `${dm(d.date)}${hm ? ` ${hm}` : ""} · ${isTestReel(i) ? "Test-Reel" : FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
       return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
     };
-    const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ") + ` <span class="pl-key pl-trial"></span> Test-Reel bereit`;
+    const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ") + ` <span class="pl-key pl-trial"></span> Test-Reel bereit <span class="pl-key pl-story"></span> Story bereit`;
     return `<section class="card pl-block"><div class="blk-head"><b>Ablauf: Idee → Entwurf → Video → Feinschliff</b>
         <button class="btn ghost" data-action="st-block" data-value="-28" aria-label="4 Wochen zurück">‹</button><span>4 Wochen ab ${esc(dm(monday))}</span><button class="btn ghost" data-action="st-block" data-value="28" aria-label="4 Wochen vor">›</button></div>
       ${rows.map((r) => `<p class="st-ch">${esc(CHANNEL_NAME[r.channel] ?? r.channel)} · ${esc(r.label)}</p><div class="blk-grid"><span></span>${WEEK_DAYS.map((d) => `<span class="blk-dow">${d}</span>`).join("")}<span class="blk-dow">Woche</span>

@@ -128,12 +128,13 @@ test("Airspace Unfolded has its own row in the Ablauf block: start Sunday 15.11.
   assert.equal(row.weeks[1].late, false);
 });
 
-test("cellColor: a ready test reel is dark green, an unfinished one keeps its step", () => {
+test("cellColor: a ready test reel is dark green, a ready story light green, an unfinished one keeps its step", () => {
   const reel = (title, status, format = "reel") => cellColor({ title, format }, phaseOf(status));
   assert.equal(reel("Test-Reel: Andermatt", "approved"), "trial");
   assert.equal(reel("Trial Reel: 180° or 90°?", "approved"), "trial");
   assert.equal(reel("Test-Reel: Andermatt", "work"), "yellow");
   assert.equal(reel("Go-around", "approved"), "green");
-  assert.equal(reel("Test-Reel: Andermatt", "approved", "story"), "green");
+  assert.equal(reel("Test-Reel: Andermatt", "approved", "story"), "story");
+  assert.equal(reel("Story", "work", "story"), "yellow");
   assert.equal(cellColor(undefined, phaseOf(null)), "grey");
 });

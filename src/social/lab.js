@@ -3,19 +3,39 @@
 // watched Instagram accounts (competitor_* with platform instagram) and the lessons (reel_lessons).
 import { median } from "./competitors.js";
 
+// our channels are «app/platform», as in the Digital Studio. The goal of 1 million views is for the Leeside reels.
+export const HOME = "leesidelab/instagram";
+export const channelKey = (a) => `${a.app_id}/${a.platform}`;
+// whom a watched account is for: its list, or (empty) the channel it was first collected for
+const FIRST_FOR = { instagram: HOME, youtube: "airspaceunfolded/youtube" };
+export const watchedFor = (c) => (c?.channels?.length ? c.channels : [FIRST_FOR[c?.platform ?? "youtube"]]);
+export const watchedBy = (channels, key) => (channels ?? []).filter((c) => watchedFor(c).includes(key));
+export const ofChannel = (rows, key) => (rows ?? []).filter((r) => (r.channel ?? HOME) === key);
+// what a channel posts; the first kind that is there opens
+export const POST_KINDS = { REELS: ["Reel", "Reels"], CAROUSEL: ["Karussell", "Karussells"], FEED: ["Bild", "Bilder"], VIDEO: ["langes Video", "lange Videos", "langen Videos"], SHORT: ["Short", "Shorts"] };
+export function kindsOf(rows) {
+  const ids = new Map();
+  for (const r of rows ?? []) (ids.get(r.kind) ?? ids.set(r.kind, new Set()).get(r.kind)).add(r.media_id);
+  return Object.keys(POST_KINDS).filter((k) => ids.has(k)).map((k) => ({ kind: k, count: ids.get(k).size }));
+}
+
 export const GOAL = 1_000_000;
 export const STEPS = [10_000, 100_000, 300_000, 1_000_000];
+export const SMALL_STEPS = [500, 1_000, 10_000, 100_000];   // channels without a goal of their own
 const DAY = 864e5;
 const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const per1000 = (x, views) => (x == null || !views ? null : (x / views) * 1000);
 
-// rows of social_media_stats (several days per reel) → one reel each with its latest numbers
-export function ourReels(rows, now = new Date()) {
+// rows of social_media_stats (several days per post) → one post each with its latest numbers. YouTube sends the watch
+// time days later than the views, so a number missing on the last day comes from the day before.
+export function ourReels(rows, now = new Date(), kind = "REELS") {
   const latest = new Map();
   for (const r of rows ?? []) {
-    if (r.kind && r.kind !== "REELS") continue;
+    if (r.kind && r.kind !== kind) continue;
     const had = latest.get(r.media_id);
-    if (!had || r.day > had.day) latest.set(r.media_id, r);
+    if (!had) { latest.set(r.media_id, r); continue; }
+    const [old, young] = r.day > had.day ? [had, r] : [r, had];
+    latest.set(r.media_id, { ...young, metrics: { ...old.metrics, ...Object.fromEntries(Object.entries(young.metrics ?? {}).filter(([, v]) => v != null)) } });
   }
   return [...latest.values()].map((r) => {
     const m = r.metrics ?? {};
@@ -24,21 +44,22 @@ export function ourReels(rows, now = new Date()) {
     return {
       media_id: r.media_id, permalink: r.permalink, caption: r.caption ?? "", posted_at: r.posted_at, age,
       views, shares: num(m.shares), saved: num(m.saved), likes: num(m.likes), comments: num(m.comments),
-      skip: num(m.reels_skip_rate), watch: m.ig_reels_avg_watch_time != null ? num(m.ig_reels_avg_watch_time) / 1000 : null,
-      sharesK: per1000(num(m.shares), views), savedK: per1000(num(m.saved), views),
+      skip: num(m.reels_skip_rate), pct: num(m.avg_view_pct),
+      watch: m.ig_reels_avg_watch_time != null ? num(m.ig_reels_avg_watch_time) / 1000 : num(m.avg_view_duration),
+      sharesK: per1000(num(m.shares), views), savedK: per1000(num(m.saved), views), likesK: per1000(num(m.likes), views), commentsK: per1000(num(m.comments), views),
     };
   }).filter((r) => r.views != null).sort((a, b) => b.views - a.views);
 }
 
 // how far from the goal: best reel, the usual reel (median, only reels older than 3 days) and the steps reached
-export function goalSummary(reels) {
+export function goalSummary(reels, levels = STEPS) {
   const ripe = reels.filter((r) => r.age >= 3);
   const best = reels[0] ?? null;
   return {
     count: ripe.length,
     best,
     median: median(ripe.map((r) => r.views)),
-    steps: STEPS.map((s) => ({ at: s, reels: reels.filter((r) => r.views >= s).length })),
+    steps: levels.map((s) => ({ at: s, reels: reels.filter((r) => r.views >= s).length })),
     share: best ? Math.min(1, best.views / GOAL) : 0,
   };
 }
@@ -51,10 +72,11 @@ export function bestVsWeak(reels) {
   const top = ripe.slice(0, q), low = ripe.slice(-q);
   const avg = (list, k) => median(list.map((r) => r[k]).filter((x) => x != null));
   const keys = [
-    ["views", "Aufrufe", "mehr"], ["skip", "Wegwisch-Rate in %", "weniger"], ["watch", "Ø Wiedergabe in s", "mehr"],
+    ["views", "Aufrufe", "mehr"], ["skip", "Wegwisch-Rate in %", "weniger"], ["watch", "Ø Wiedergabe in s", "mehr"], ["pct", "Ø angeschaut in %", "mehr"],
     ["sharesK", "Geteilt pro 1000 Aufrufe", "mehr"], ["savedK", "Gespeichert pro 1000 Aufrufe", "mehr"],
+    ["likesK", "Likes pro 1000 Aufrufe", "mehr"], ["commentsK", "Kommentare pro 1000 Aufrufe", "mehr"],
   ];
-  return { size: q, rows: keys.map(([k, label, better]) => ({ key: k, label, better, top: avg(top, k), low: avg(low, k) })) };
+  return { size: q, rows: keys.map(([k, label, better]) => ({ key: k, label, better, top: avg(top, k), low: avg(low, k) })).filter((r) => r.top != null || r.low != null) };
 }
 
 // latest likes and comments of each Instagram post of the watched accounts

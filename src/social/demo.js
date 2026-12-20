@@ -174,7 +174,12 @@ export async function lab() {
     videos.push({ video_id, competitor_id: c.id, title: i % 13 === 1 ? "Could you land this plane?" : `Beitrag ${i + 1}`, published_at: new Date(Date.now() - (i * 2 + 1.5) * 864e5).toISOString(), permalink: "https://www.instagram.com/" });
     days.push({ video_id, day: labDay(1), likes: Math.round(likes * 0.9), comments: 5 }, { video_id, day: labDay(0), likes, comments: i % 13 === 1 ? 120 : 6 });
   }
-  const reels = Array.from({ length: 12 }, (_, i) => ({ media_id: `lr${i}`, day: labDay(0), kind: "REELS", permalink: "https://www.instagram.com/", caption: `Demo-Reel ${i + 1}`, posted_at: new Date(Date.now() - (i + 1) * 864e5).toISOString(), metrics: { views: 1200 + ((i * 911) % 6000), reels_skip_rate: 35 + i, shares: i, saved: 2 * i } }));
-  return { reels, channels, videos, days, lessons: [], rules: [], rulesShort: "", weeks: [{ week: labDay(6), body: "**Muster:** Frage an den Zuschauer als Held.\n\n1. Beispiel für eine Änderung", updated_at: new Date().toISOString() }] };
+  return { channels, videos, days, lessons: [], rules: [], rulesShort: "", weeks: [{ week: labDay(6), body: "**Muster:** Frage an den Zuschauer als Held.\n\n1. Beispiel für eine Änderung", updated_at: new Date().toISOString() }] };
+}
+export async function labPosts(accountId) {
+  await wait();
+  const yt = accounts.find((a) => a.id === accountId)?.platform === "youtube";
+  const reels = Array.from({ length: 12 }, (_, i) => ({ media_id: `lr${i}`, day: labDay(0), kind: yt ? (i % 3 ? "SHORT" : "VIDEO") : accountId === "acc-dw" && i > 8 ? "CAROUSEL" : "REELS", permalink: yt ? "https://www.youtube.com/" : "https://www.instagram.com/", caption: `Demo-${yt ? "Video" : "Reel"} ${i + 1}`, posted_at: new Date(Date.now() - (i + 1) * 864e5).toISOString(), metrics: yt ? { views: 300 + ((i * 211) % 900), avg_view_pct: 30 + i, avg_view_duration: 20 + i, likes: i, comments: 1 } : { views: 1200 + ((i * 911) % 6000), reels_skip_rate: 35 + i, shares: i, saved: 2 * i } }));
+  return reels;
 }
 export async function channelDays(id) { await wait(); return id === "lab2" ? [{ day: labDay(0), followers: 9100 }] : Array.from({ length: 30 }, (_, i) => ({ day: labDay(29 - i), followers: 41000 + i * 180 + (i > 18 ? (i - 18) * 180 : 0) })); }

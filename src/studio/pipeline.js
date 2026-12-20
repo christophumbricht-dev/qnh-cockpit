@@ -62,8 +62,9 @@ export function phaseOf(status) {
 }
 // test reels (Instagram trial reels, only shown to non-followers) carry it at the start of their title
 export const isTestReel = (item) => item?.format === "reel" && /^(test|trial)[- ]reel\b/i.test(item.title ?? "");
-// the colour in the Ablauf block: a test reel that is ready is dark green (Christoph 20.12.2026), before that the step counts
-export const cellColor = (item, phase) => (phase.color === "green" && isTestReel(item) ? "trial" : phase.color);
+// the colour in the Ablauf block: ready test reels are dark green, ready stories light green (Christoph 20.12.2026),
+// before that the step counts
+export const cellColor = (item, phase) => (phase.color !== "green" ? phase.color : isTestReel(item) ? "trial" : item?.format === "story" ? "story" : "green");
 export const deadline = (day, step) => (DEADLINE_DAYS[step] ? addDaysIso(day, -DEADLINE_DAYS[step]) : null);
 // late: the current step should have been done by now
 export function isLate(status, day, today) {

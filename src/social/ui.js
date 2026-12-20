@@ -41,7 +41,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   const remoteChange = quietReload(() => load(true));
   const inbox = createInbox({ S, render, toast, errorText, appName, appBadge, brands, reload: () => load(true) });
   const competitors = createCompetitors({ S, render, toast, errorText });
-  const lab = createLab({ S, render, toast, errorText, youtube: () => competitors.view() });
+  const lab = createLab({ S, render, toast, errorText, youtube: (key) => competitors.view(key), label: (a) => `${chanName(a)} · ${PLATFORM[a.platform] ?? a.platform}` });
   let connectChecked = false;
 
   // ---------- data ----------

@@ -3,6 +3,7 @@
 import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import { addDays } from "../finance/calc.js";
+import { HOME, ofChannel } from "../social/lab.js";
 import * as demo from "./demo.js";
 import { monday } from "./logic.js";
 
@@ -27,7 +28,7 @@ export async function loadWeeks() {
     sb().from("social_media_stats").select("media_id, day, permalink, caption, posted_at, views:metrics->views, skip:metrics->reels_skip_rate, saved:metrics->saved, shares:metrics->shares").eq("account_id", acc.id).eq("kind", "REELS").gte("posted_at", since).gte("day", recent).limit(1000),
     sb().from("social_media_snapshots").select("media_id, slot_h, views:metrics->views").eq("account_id", acc.id).eq("slot_h", 24).gte("posted_at", since).limit(1000),
     sb().from("social_account_stats").select("day, followers:metrics->followers_count").eq("account_id", acc.id).gte("day", addDays(from, -2)).order("day"),
-    sb().from("reel_week_notes").select("week, body").order("week", { ascending: false }).limit(1),
+    sb().from("reel_week_notes").select("*").order("week", { ascending: false }).limit(12),
   ]);
-  return { reels: must(reels), snaps: snaps.error ? [] : snaps.data, followers: must(followers), note: notes.error ? null : notes.data[0] ?? null, notesReady: !notes.error };
+  return { reels: must(reels), snaps: snaps.error ? [] : snaps.data, followers: must(followers), note: notes.error ? null : ofChannel(notes.data, HOME)[0] ?? null, notesReady: !notes.error };
 }

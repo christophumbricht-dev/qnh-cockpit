@@ -24,6 +24,8 @@ test("section stops at the next heading of its level", () => {
 test("ruleRows needs the short list", () => {
   const files = { "Abnahme-Regeln.md": "# T\n## Muss bei jedem Beitrag\n1. a\n## B\nb", "Hooks.md": "h" };
   assert.deepEqual(ruleRows((f) => files[f]).map((r) => [r.slug, r.body.length > 0]), [["kurz", true], ["hooks", true], ["alle", true]]);
+  files["Abnahme-Regeln.md"] += "\n## Downwind (Instagram)\n- c\n## Ende\nd";
+  assert.deepEqual(ruleRows((f) => files[f]).slice(3).map((r) => [r.slug, r.title, r.body]), [["kanal-downwind-instagram", "Regeln Downwind", "- c"]]);
   assert.throws(() => ruleRows(() => "x"), /fehlt/);
 });
 
@@ -66,6 +68,17 @@ insert into auth.users values ('${ADMIN}', 'admin@qnh.test'), ('${OTHER}', 'othe
   await assert.rejects(as(ADMIN, "delete from competitor_channel_days"));
   await as(ADMIN, "insert into reel_week_notes (week, body) values ('2026-12-14', 'Text')");
   await assert.rejects(as(ADMIN, "insert into reel_week_notes (week, body) values ('2026-12-15', 'Text')"));
+  // one lab per channel: run twice, old rows stay Leeside, one note per channel and week, only real channel names
+  await db.exec(read("20261219100000_reel_lab.sql"));
+  for (let i = 0; i < 2; i++) await db.exec(read("20261221100000_reel_lab_channels.sql"));
+  await as(ADMIN, "insert into reel_week_notes (week, body) values ('2026-12-14', 'Neu') on conflict (channel, week) do update set body = excluded.body");
+  await as(ADMIN, "insert into reel_week_notes (week, body, channel) values ('2026-12-14', 'DWN', 'downwind/instagram')");
+  assert.deepEqual((await as(ADMIN, "select channel, body from reel_week_notes order by channel")).rows, [{ channel: "downwind/instagram", body: "DWN" }, { channel: "leesidelab/instagram", body: "Neu" }]);
+  await as(ADMIN, "update competitor_channels set channels = '{airspaceunfolded/youtube,leesidelab/youtube}' where handle = '@74gear'");
+  await as(ADMIN, "insert into competitor_channels (handle, note, platform, channels) values ('@x.y', '', 'instagram', '{downwind/instagram}')");
+  for (const bad of ["{x}", "{downwind/instagram,}", "{\"a b/youtube\"}", "{null}"]) await assert.rejects(as(ADMIN, `update competitor_channels set channels = '${bad}' where handle = '@74gear'`));
+  await assert.rejects(as(ADMIN, "update competitor_channels set subscribers = 1 where handle = '@74gear'"));
+  await assert.rejects(as(ADMIN, "insert into reel_lessons (title, channel) values ('Test', 'tiktok')"));
   await as(ADMIN, "insert into reel_rules (slug, title, body) values ('kurz', 'Kurzfassung', '- a')");
   await as(ADMIN, "insert into reel_comment_log (video_id, status) values ('v1', 'skipped')");
   await as(ADMIN, "insert into reel_comment_log (video_id, status) values ('v1', 'done') on conflict (video_id) do update set status = excluded.status");

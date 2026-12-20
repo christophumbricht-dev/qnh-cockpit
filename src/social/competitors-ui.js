@@ -4,10 +4,11 @@
 // sound or text. Claude looks at single videos in the browser when Christoph asks.
 import { esc, num, relTime } from "../format.js";
 import * as data from "./data.js";
+import { watchedBy } from "./lab.js";
 import { channelSummary, channelUrl, fmtDuration, fmtViews, parseChannel, standouts, videoUrl } from "./competitors.js";
 
 export function createCompetitors({ S, render, toast, errorText }) {
-  S.social.comp = { value: undefined, loading: false, input: "", note: "", running: false, kind: "long" };
+  S.social.comp = { value: undefined, loading: false, input: "", note: "", running: false, kind: "long", key: null };
   const st = () => S.social.comp;
 
   async function load(force = false) {
@@ -19,16 +20,19 @@ export function createCompetitors({ S, render, toast, errorText }) {
     render();
   }
 
-  function view() {
+  // key = our channel («app/youtube») whose watched accounts are shown
+  function view(key = null) {
     const s = st();
+    s.key = key;
     if (s.value === undefined) { load(); return `<p class="muted">Lade Konkurrenz …</p>`; }
     if (!s.value) {
       return `<section class="card"><h2>Konkurrenz</h2>
         <p class="note">Noch nicht eingerichtet: Migration <code>20261030100000_competitors.sql</code> einspielen und die Funktion <code>social-publish</code> neu veröffentlichen.</p>
         ${data.competitorsError ? `<p class="note small">Antwort der Datenbank: <code>${esc(data.competitorsError)}</code></p>` : ""}</section>`;
     }
-    const { videos, days } = s.value;
-    const channels = s.value.channels.filter((c) => (c.platform ?? "youtube") === "youtube");   // Instagram: Reel-Labor
+    const yt = s.value.channels.filter((c) => (c.platform ?? "youtube") === "youtube");   // Instagram: Reel-Labor
+    const channels = key ? watchedBy(yt, key) : yt, ids = new Set(channels.map((c) => c.id));
+    const days = s.value.days, videos = s.value.videos.filter((v) => ids.has(v.competitor_id));
     const names = new Map(channels.map((c) => [c.id, c.title || c.handle]));
     const last = channels.map((c) => c.last_checked_at).filter(Boolean).sort().at(-1);
     const top = standouts(videos, days, { shorts: s.kind === "short" });
@@ -43,7 +47,7 @@ export function createCompetitors({ S, render, toast, errorText }) {
         <div class="kon-head-row"><h3>Auffällig in den letzten 60 Tagen</h3><div class="seg" role="group" aria-label="Art">${kinds}</div></div>
         <p class="muted small">Mehr Aufrufe als sonst auf diesem Kanal (gleiche Art, letzte 50 Videos). «3×» heisst: dreimal so viele wie üblich.</p>
         ${top.length ? `<ol class="kon-list">${top.map((v) => videoRow(v, names.get(v.competitor_id))).join("")}</ol>`
-          : `<p class="note small">${videos.length ? "Gerade sticht nichts heraus." : "Noch keine Zahlen. Sie kommen mit dem nächsten Tageslauf oder mit «Jetzt holen»."}</p>`}
+          : `<p class="note small">${videos.length ? "Gerade sticht nichts heraus." : !channels.length ? "Für diesen Kanal beobachten wir noch niemanden. Unten kannst du Kanäle eintragen." : "Noch keine Zahlen. Sie kommen mit dem nächsten Tageslauf oder mit «Jetzt holen»."}</p>`}
       </section>
       ${channelsCard(channels, videos, days)}`;
   }
@@ -96,8 +100,8 @@ export function createCompetitors({ S, render, toast, errorText }) {
         try { await data.setCompetitorActive(el.dataset.id, el.dataset.value === "1"); } catch (err) { toast(errorText(err)); }
         await load(true); return true;
       case "soc-kon-remove":
-        if (!confirm("Diesen Kanal entfernen? Seine Zahlen werden gelöscht.")) return true;
-        try { await data.removeCompetitor(el.dataset.id); } catch (err) { toast(errorText(err)); }
+        if (!confirm("Diesen Kanal hier nicht mehr beobachten? Beobachtet ihn kein anderer Kanal von uns, werden seine Zahlen gelöscht.")) return true;
+        try { await data.removeCompetitor(s.value.channels.find((c) => c.id === el.dataset.id), s.key); } catch (err) { toast(errorText(err)); }
         await load(true); return true;
     }
     return false;
@@ -109,7 +113,7 @@ export function createCompetitors({ S, render, toast, errorText }) {
     const handle = parseChannel(s.input);
     if (!handle) { toast("Bitte @Kanalname oder einen YouTube-Link eingeben."); return true; }
     try {
-      await data.addCompetitor(handle, s.note.trim().slice(0, 300));
+      await data.addCompetitor(handle, s.note.trim().slice(0, 300), "youtube", s.key);
       s.input = ""; s.note = "";
     } catch (err) { toast(/duplicate|unique/i.test(String(err.message)) ? "Steht schon auf der Liste." : errorText(err)); }
     await load(true);

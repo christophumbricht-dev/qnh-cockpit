@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestVsWeak, commentTargets, followerPulse, goalSummary, igStandouts, ourReels, parseIgHandle, yesterdaysReels, channelReels, ourWeek, outliers } from "../src/social/lab.js";
+import { HOME, bestVsWeak, kindsOf, ofChannel, watchedBy, commentTargets, followerPulse, goalSummary, igStandouts, ourReels, parseIgHandle, yesterdaysReels, channelReels, ourWeek, outliers } from "../src/social/lab.js";
 import { followerSvg, momentumSvg } from "../src/social/lab-charts.js";
 
 const now = new Date("2026-12-19T12:00:00Z");
@@ -101,4 +101,23 @@ test("charts: followers need two days, the tooltip is escaped, hits are filled",
   assert.match(followerSvg([{ day: "2026-12-20", followers: 1000 }, { day: "2026-12-21", followers: 1250 }], "@c"), /\(\+250\)/);
   const svg = momentumSvg([{ title: "<b>", published_at: "2026-12-01T00:00:00Z", score: 1, hit: false }, { title: "x", published_at: "2026-12-02T00:00:00Z", score: 20, hit: true }], "@c");
   assert.ok(svg.includes("&lt;b&gt;") && !svg.includes("<b>") && svg.includes("lab-dot on") && !/NaN/.test(svg));
+});
+
+test("every channel has its own posts, watched accounts and notes", () => {
+  const list = [{ id: 1, platform: "instagram" }, { id: 2, platform: "youtube" }, { id: 3, platform: "instagram", channels: ["downwind/instagram"] }, { id: 4, platform: "instagram", channels: [HOME, "downwind/instagram"] }];
+  assert.deepEqual(watchedBy(list, HOME).map((c) => c.id), [1, 4]);
+  assert.deepEqual(watchedBy(list, "downwind/instagram").map((c) => c.id), [3, 4]);
+  assert.deepEqual(watchedBy(list, "leesidelab/youtube"), []);
+  assert.deepEqual(ofChannel([{ w: 1 }, { w: 2, channel: HOME }, { w: 3, channel: "downwind/instagram" }], HOME).map((r) => r.w), [1, 2]);   // without the column: Leeside
+  assert.deepEqual(kindsOf([{ media_id: "a", kind: "SHORT" }, { media_id: "a", kind: "SHORT" }, { media_id: "b", kind: "VIDEO" }, { media_id: "c", kind: "STORY" }]), [{ kind: "VIDEO", count: 1 }, { kind: "SHORT", count: 1 }]);
+});
+
+test("YouTube: the watch time comes later than the views and is taken from the day before", () => {
+  const at = { media_id: "y", kind: "VIDEO", posted_at: "2026-12-01T10:00:00Z" };
+  const rows = [{ ...at, day: "2026-12-18", metrics: { views: 120, avg_view_pct: null } }, { ...at, day: "2026-12-17", metrics: { views: 100, avg_view_pct: 41.5, avg_view_duration: 60 } }];
+  for (const list of [rows, [...rows].reverse()]) {
+    const [v] = ourReels(list, now, "VIDEO");
+    assert.deepEqual([v.views, v.pct, v.watch, v.skip], [120, 41.5, 60, null]);
+  }
+  assert.equal(ourReels(rows, now).length, 0);
 });

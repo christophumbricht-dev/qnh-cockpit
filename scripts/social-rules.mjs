@@ -5,6 +5,8 @@ import { section } from "../src/social/rules.js";
 
 const DIR = process.env.QNH_SOCIAL_DIR ?? "C:/QNH/03_Social";
 const SHORT = "Muss bei jedem Beitrag";
+// the chapters of single channels, shown only when that channel is open (slug kanal-<app>-<platform>)
+const CHAPTERS = { "leesidelab-instagram": "Leeside Lab (Instagram)", "downwind-instagram": "Downwind (Instagram)", "leesidelab-youtube": "Zeitkacheln (YouTube)", "wolkenhof-youtube": "Flughafen Wolkenhof (YouTube)" };
 export function ruleRows(read = (f) => readFileSync(join(DIR, f), "utf8")) {
   const all = read("Abnahme-Regeln.md");
   const short = section(all, SHORT);
@@ -13,6 +15,7 @@ export function ruleRows(read = (f) => readFileSync(join(DIR, f), "utf8")) {
     { slug: "kurz", position: 1, title: "Das Wichtigste bei jedem Reel", body: short },
     { slug: "hooks", position: 2, title: "Hook-Regeln", body: read("Hooks.md") },
     { slug: "alle", position: 3, title: "Alle Regeln", body: all },
+    ...Object.entries(CHAPTERS).map(([id, title], i) => ({ slug: `kanal-${id}`, position: 10 + i, title: `Regeln ${title.split(" (")[0]}`, body: section(all, title) })).filter((r) => r.body),
   ];
 }
 export async function syncRules(sb) {

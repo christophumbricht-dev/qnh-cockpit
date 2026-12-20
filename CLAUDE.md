@@ -108,6 +108,11 @@ Finanzen (`#finanzen`, `src/finance/`): migration `20261021100000_finance.sql` (
 
 `src/social/ui.js`, tabs since 28.10.2026 (Christoph): «Alle Beiträge» first and default, Kommentare, Bei anderen, Statistik, Konkurrenz (30.10.); remembered per device in localStorage `qnh-social-mode-2`. The month calendar tab was removed (the 4-week block replaces it); its code (month grid, drag a post to another day) is still in ui.js but not reachable.
 
+## Reel-Labor (Social, every channel since 20.12.2026)
+- One lab per channel of ours («app/platform», chips on top): own numbers, rules, lessons, week note, watched accounts. `src/social/lab.js` (pure), `lab-ui.js`, `data.js` (`loadLab`, `loadLabPosts`). «Heute kommentieren» and the goal of 1 million are Leeside only.
+- `competitor_channels.channels` = whom an account is watched for; empty = Instagram for Leeside, YouTube for Airspace Unfolded (`watchedFor`). `reel_lessons` and `reel_week_notes` have `channel`, default Leeside. Needs `20261221100000_reel_lab_channels.sql`; without it Leeside works as before.
+- `npm run social -- lektion|woche|ausreisser … --kanal downwind/instagram` (without it: Leeside). `regeln` also copies the channel chapters of `Abnahme-Regeln.md`.
+
 ## Leitstand (#leitstand, 20.12.2026)
 - Net of all Claude chats, week against week, routines, notes, goal calculator. Always light (Christoph chose the pale sketch). Code: `src/leitstand/` (`logic.js` pure, `data.js`, `ui.js`, `demo.js`), tests `tests/leitstand.test.mjs`.
 - Data: table `leitstand` (migration `20261220230000_leitstand.sql`), one row, overwritten every 5 minutes by `scripts/leitstand.mjs`. It runs inside `studio-worker.mjs` (Windows task «QNH Studio-Lauf») with that sign-in. It reads only: the chat list of the Claude app, `MEMORY.md`, scheduled tasks, the graphics card lock. `node scripts/leitstand.mjs` shows the snapshot without uploading.

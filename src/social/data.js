@@ -3,6 +3,7 @@
 import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import * as demo from "./demo.js";
+import { HOME, watchedBy, watchedFor } from "./lab.js";
 
 const BUCKET = "social-media";
 const sb = () => client(QNH);
@@ -98,10 +99,12 @@ export async function loadCommentTargets() {
   if (DEMO) return demo.commentTargets();
   const since = new Date(Date.now() - 48 * 36e5).toISOString();
   const [channels, log] = await Promise.all([
-    sb().from("competitor_channels").select("id, handle, title, subscribers").eq("platform", "instagram").eq("active", true),
+    sb().from("competitor_channels").select("*").eq("platform", "instagram").eq("active", true),
     sb().from("reel_comment_log").select("video_id, status, created_at").gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(500),
   ]);
-  const ids = must(channels, "channels").map((c) => c.id);
+  must(channels, "channels");
+  channels.data = watchedBy(channels.data, HOME);   // Christoph comments as @leesidelab
+  const ids = channels.data.map((c) => c.id);
   const videos = ids.length ? must(await sb().from("competitor_videos").select("video_id, competitor_id, title, published_at, permalink").in("competitor_id", ids).gte("published_at", since).order("published_at", { ascending: false }).limit(60), "videos") : [];
   return { channels: channels.data, videos, log: log.error ? null : log.data };
 }
@@ -281,7 +284,7 @@ export function subscribe(onChange) {
 // ---------- «Konkurrenz»: YouTube channels of other creators (migration 20261030100000_competitors.sql) ----------
 // loaded only when the tab is opened; null = not set up yet (migration missing), competitorsError keeps the answer
 export let competitorsError = null;
-const COMP_COLS = "id, platform, handle, note, active, channel_id, title, thumbnail_url, subscribers, videos, views, last_checked_at, last_error, created_at";
+const COMP_COLS = "*";   // few rows; works before and after 20261221100000_reel_lab_channels.sql (column channels)
 const VIDEO_COLS = "video_id, competitor_id, title, published_at, duration_s, is_short, thumbnail_url";
 export async function loadCompetitors() {
   if (DEMO) return demo.competitors();
@@ -302,9 +305,20 @@ export async function loadCompetitors() {
   }
   return { channels: channels.data, videos: videos.data, days };
 }
-export async function addCompetitor(handle, note = "", platform = "youtube") {
+const NEED_SQL = "Dafür muss zuerst die SQL-Datei 20261221100000_reel_lab_channels.sql in Supabase laufen.";
+const oldTable = (r) => { if (r.error && /channels?\b.*(column|schema cache|does not exist)|column.*channels?\b/i.test(r.error.message)) throw new Error(NEED_SQL); return r; };
+// key = our channel the account is watched for. Already on the list for another channel of ours: it gets this one too.
+export async function addCompetitor(handle, note = "", platform = "youtube", key = null) {
   if (DEMO) return demo.addCompetitor(handle, note);
-  must(await sb().from("competitor_channels").insert(platform === "youtube" ? { handle, note } : { handle, note, platform }), "competitor");
+  const had = must(await sb().from("competitor_channels").select("*").eq("platform", platform).ilike("handle", handle.replace(/[\\%_]/g, "\\$&")).maybeSingle(), "competitor");
+  if (had) {
+    if (!key || watchedFor(had).includes(key)) throw new Error("duplicate");
+    must(oldTable(await sb().from("competitor_channels").update({ channels: [...watchedFor(had), key] }).eq("id", had.id)), "competitor");
+    return;
+  }
+  const row = { handle, note, platform };
+  if (key && !watchedFor({ platform }).includes(key)) row.channels = [key];
+  must(oldTable(await sb().from("competitor_channels").insert(row)), "competitor");
 }
 
 // ---------- «Reel-Labor» (migration 20261219100000_reel_lab.sql) ----------
@@ -313,13 +327,12 @@ export let labError = null;
 export async function loadLab() {
   if (DEMO) return demo.lab();
   const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);   // the latest numbers of every reel
-  const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle(), "account");
   const [channels, lessons, rules, short, weeks] = await Promise.all([
     sb().from("competitor_channels").select(COMP_COLS).eq("platform", "instagram").order("created_at"),
-    sb().from("reel_lessons").select("id, created_at, source, title, body, evidence, status").order("created_at", { ascending: false }).limit(200),
+    sb().from("reel_lessons").select("*").order("created_at", { ascending: false }).limit(500),
     sb().from("reel_rules").select("slug, title, updated_at").order("position"),   // long texts only when opened
     sb().from("reel_rules").select("body").eq("slug", "kurz").maybeSingle(),
-    sb().from("reel_week_notes").select("week, body, updated_at").order("week", { ascending: false }).limit(8),
+    sb().from("reel_week_notes").select("*").order("week", { ascending: false }).limit(40),
   ]);
   const err = channels.error ?? lessons.error;
   labError = err ? [err.code, err.message].filter(Boolean).join(": ") : null;
@@ -331,18 +344,25 @@ export async function loadLab() {
     videos.push(...page);
     if (page.length < 1000) break;
   }
-  const days = [], reels = [];
+  const days = [];
   const vids = videos.map((v) => v.video_id);
   for (let i = 0; i < vids.length; i += 150) {   // only the Instagram posts, a few ids per request (URL length)
     days.push(...must(await sb().from("competitor_video_days").select("video_id, day, likes, comments").in("video_id", vids.slice(i, i + 150)).gte("day", since), "competitor days"));
   }
-  for (let from = 0; acc && from < 10000; from += 1000) {
-    const page = must(await sb().from("social_media_stats").select("media_id, day, kind, permalink, caption, posted_at, metrics").eq("account_id", acc.id).gte("day", since).order("day").order("media_id").range(from, from + 999), "stats");
-    reels.push(...page);
+  // rules: null = table not there yet, the rest of the page still works
+  return { channels: channels.data, videos, days, lessons: lessons.data, rules: rules.error ? null : rules.data, rulesShort: short.data?.body ?? "", weeks: weeks.error ? null : weeks.data };
+}
+// the posts of one of our channels, loaded when it is opened
+export async function loadLabPosts(accountId) {
+  if (DEMO) return demo.labPosts(accountId);
+  const since = new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10);
+  const rows = [];
+  for (let from = 0; from < 10000; from += 1000) {
+    const page = must(await sb().from("social_media_stats").select("media_id, day, kind, permalink, caption, posted_at, metrics").eq("account_id", accountId).gte("day", since).order("day").order("media_id").range(from, from + 999), "stats");
+    rows.push(...page);
     if (page.length < 1000) break;
   }
-  // rules: null = table not there yet, the rest of the page still works
-  return { reels, channels: channels.data, videos, days, lessons: lessons.data, rules: rules.error ? null : rules.data, rulesShort: short.data?.body ?? "", weeks: weeks.error ? null : weeks.data };
+  return rows;
 }
 export async function loadRule(slug) {
   if (DEMO) return "";
@@ -362,8 +382,11 @@ export async function addLesson(lesson) {
   if (DEMO) return;
   must(await sb().from("reel_lessons").insert(lesson), "lesson");
 }
-export async function removeCompetitor(id) {
+// watched for several channels of ours: only this one stops, the numbers stay
+export async function removeCompetitor(c, key = null) {
+  const id = c.id, rest = key ? watchedFor(c).filter((k) => k !== key) : [];
   if (DEMO) return demo.removeCompetitor(id);
+  if (rest.length) { must(await sb().from("competitor_channels").update({ channels: rest }).eq("id", id), "competitor"); return; }
   must(await sb().from("competitor_channels").delete().eq("id", id), "competitor");
 }
 export async function setCompetitorActive(id, active) {
