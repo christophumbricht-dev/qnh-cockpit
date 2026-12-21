@@ -235,7 +235,7 @@ function shell() {
       <button class="search-btn" data-action="search-open">${icon("search")}<span>Suchen</span><kbd>Ctrl K</kbd></button>
       <nav class="side-nav">
         ${navItem("#", S.tab === "today", icon("home"), "Für dich", todoCount, lanes.now.length ? "hot" : "")}
-        ${qnhReady() ? navItem("#leitstand", S.tab === "leitstand", icon("net"), "Leitstand", 0, "desk-only") : ""}
+        ${qnhReady() ? navItem("#leitstand", S.tab === "leitstand", icon("net"), "Leitstand", 0) : ""}
         ${qnhReady() ? navItem("#roadmap", S.tab === "roadmap-all", icon("tasks"), "Aufgaben", 0) : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "desk-only hot") : ""}
         <p class="side-label">Apps</p>
