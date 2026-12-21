@@ -15,6 +15,8 @@ import { createStore } from "./store/ui.js";
 import { createStudio } from "./studio/ui.js";
 import { createFinance } from "./finance/ui.js";
 import { createLeitstand } from "./leitstand/ui.js";
+import { loadNow } from "./leitstand/data.js";
+import { workNowHtml } from "./leitstand/worknow.js";
 import { createBriefing } from "./briefing/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
@@ -121,6 +123,13 @@ async function load(a, kind, fn, force = false) {
   if (again) load(a, kind, fn, true);
 }
 
+// «Ich arbeite gerade» stays current while the page is open: one small read every 5 minutes, none while it is hidden
+let worknowAt = 0;
+const readWorknow = (force) => { if (force || !worknowAt) worknowAt = Date.now(); return load(QNH, "worknow", loadNow, force); };
+setInterval(() => {
+  if (S.tab === "today" && !document.hidden && qnhReady() && (api.DEMO || S.users[QNH.id]) && Date.now() - worknowAt > 5 * 60_000) readWorknow(true);
+}, 60_000);
+
 function ensureData(force = false) {
   S.lastLoad = Date.now();
   for (const a of APPS) {
@@ -138,6 +147,7 @@ function ensureData(force = false) {
     briefing.load(force);
     store.load(APPS, force);
     if (S.tab === "leitstand") leitstand.load(force);
+    if (S.tab === "today") readWorknow(force);
     if (financeConfigured()) finance.load(force);
     if (S.tab === "today" && socialConfigured()) load(QNH, "pulse", async () => {
       const [pulse, tokenEnds] = await Promise.all([loadPulse(), metaTokenExpiry()]);
@@ -591,7 +601,7 @@ function todayView() {
   const hour = Number(new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).find((x) => x.type === "hour").value);
   const big = briefingTime(hour);
   return `<div class="today-grid">
-      <div class="today-main agenda">${big ? briefing.card() : ""}${main}${big ? "" : briefing.card(false)}</div>
+      <div class="today-main agenda">${big ? briefing.card() : ""}${main}${workNowHtml(S.data[`${QNH.id}:worknow`]?.value)}${big ? "" : briefing.card(false)}</div>
       <aside class="today-side">${airCard()}${pulseCard()}</aside>
     </div>`;
 }

@@ -148,6 +148,15 @@ kbd { font: 500 11px/1 var(--mono); border: 1px solid currentColor; border-radiu
 .calm-card { display: flex; align-items: center; gap: 18px; }
 .calm-card h2 { margin: 0 0 2px; font-size: 18px; }
 .calm-card p { margin: 0; }
+.wn h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; }
+.wn-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.wn-dot.live { background: var(--ok); animation: wn-pulse 2s ease-in-out infinite; }
+@keyframes wn-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .wn-dot.live { animation: none; } }
+.wn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wn-list li { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.wn-list li b { font-weight: 600; }
+.wn-foot { margin: 12px 0 0; }
 .calm-icon { width: 46px; height: 46px; padding: 11px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); transform: rotate(-30deg); }
 
 /* app cards on "Heute" */

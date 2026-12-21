@@ -3,8 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { chatNo, chatRows, chatState, countSince, cronText, gpuState, memoryRows, nextNo, scrub, shortTitle, skillCalls, winOk } from "../scripts/leitstand-lib.mjs";
+import { chatNo, chatRows, chatState, countSince, cronText, currentStep, gpuState, memoryRows, nextNo, scrub, shortTitle, skillCalls, winOk, workNow } from "../scripts/leitstand-lib.mjs";
 import { goalSum, headline, isStale, monday, topChats, weekCompare } from "../src/leitstand/logic.js";
+import { workNowHtml } from "../src/leitstand/worknow.js";
 
 const NOW = Date.parse("2026-12-20T16:00:00Z");
 const min = (n) => NOW - n * 60_000;
@@ -124,4 +125,37 @@ test("infrastructure: what needs what, what falls out", async () => {
   assert.equal(at.get("app")[1], at.get("reel")[1]);   // one row
   assert.equal(at.get("app")[0] + at.get("reel")[0], 1000);   // centred on the island
   assert.notEqual(at.get("mail")[1], at.get("lone")[1]);   // 4 in 2 columns: 2 rows
+});
+
+const call = (id, name, input) => JSON.stringify({ message: { content: [{ type: "tool_use", id, name: `mcp__ccd_turn__${name}`, input }] } });
+test("current step of a chat: list replayed, double lines count once, wrap-up clears", () => {
+  const list = call("1", "update_plan", { items: [{ content: "Lesen", status: "in_progress" }, { content: "Bauen", status: "pending" }, { content: "Prüfen", status: "pending" }] });
+  const next = call("2", "update_plan", { advance: true });
+  assert.equal(currentStep(list), "Lesen");
+  assert.equal(currentStep([list, next, next].join("\n")), "Bauen");
+  assert.equal(currentStep([list, call("3", "update_plan", { done: [1, 2], start: 3 })].join("\n")), "Prüfen");
+  assert.equal(currentStep([list, call("4", "wrap_up", { recap: "x" })].join("\n")), "");
+  assert.equal(currentStep(`half {"mcp__ccd_turn__\n${next}`), "");
+  assert.equal(currentStep(call("5", "update_plan", { items: [{ content: "Token ist abc123 prüfen", status: "in_progress" }] })), "Token ist [entfernt] prüfen");
+});
+
+test("what runs now: working chats, fresh queue only, pause of the graphics card", () => {
+  const at = (m) => new Date(min(m)).toISOString();
+  const rows = [{ id: "a", title: "A380-Reel", state: "work", at: at(1) }, { id: "b", title: "Perlan", state: "queue", at: at(20) }, { id: "c", title: "Alt", state: "queue", at: at(600) }, { id: "d", title: "Ruhig", state: "rest", at: at(5) }];
+  const n = workNow(rows, () => "Bauen", { owner: "hacienda-172", since: at(60), waiting: ["x", "y"] }, { names: [{ title: "Hacienda", short: "Hacienda" }], paused: true, hour: 19, now: NOW });
+  assert.deepEqual(n, { chats: [{ title: "A380-Reel", step: "Bauen" }], waiting: ["Perlan"], gpu: { name: "Hacienda", since: at(60), waiting: 2, pause: "23:00" } });
+  assert.equal(workNow([], () => "", { owner: null, waiting: [] }).gpu, null);
+});
+
+test("card: live, quiet, stale, no data, escaped", () => {
+  const at = new Date(min(2)).toISOString(), row = (now) => ({ updated_at: at, now });
+  const live = workNowHtml(row({ chats: [{ title: "<b>x</b>", step: "Bauen" }], waiting: [], gpu: null }), NOW);
+  assert.ok(live.includes("Ich arbeite gerade") && live.includes("Bauen") && !live.includes("<b>x</b>"));
+  const pause = workNowHtml(row({ chats: [], waiting: [], gpu: { name: "Hacienda", waiting: 1, pause: "23:00" } }), NOW);
+  assert.ok(pause.includes("Gerade arbeite ich an nichts") && pause.includes("Pause bis 23:00") && pause.includes("1 Auftrag wartet"));
+  assert.ok(workNowHtml(row({ chats: [], waiting: [], gpu: { name: "H", waiting: 0, pause: null } }), NOW).includes("Ich arbeite gerade"));
+  assert.ok(workNowHtml({ ...row({ chats: [{ title: "x", step: "" }], waiting: [], gpu: null }), updated_at: at }, NOW + 60 * 60_000).includes("Keine aktuelle Meldung"));
+  assert.equal(workNowHtml(null, NOW), "");
+  assert.equal(workNowHtml({ updated_at: at, now: null }, NOW), "");
+  assert.equal((workNowHtml(row({ chats: Array.from({ length: 7 }, (_, i) => ({ title: `c${i}`, step: "" })), waiting: [], gpu: null }), NOW).match(/<li>/g)).length, 6);
 });

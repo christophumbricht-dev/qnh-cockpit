@@ -26,6 +26,10 @@ export async function snapshot() {
     goal: { target: 100000, items: [{ name: "Beispiel-Abo", price: 10, max: 20000, step: 100, start: 3000, note: "CHF 10 pro Jahr" }, { name: "Beispiel-Kurs", price: 50, max: 2000, step: 10, start: 400, note: "CHF 50 pro Kurs" }] },
   } };
 }
+export const now = async () => ({ updated_at: ago(3), now: {
+  chats: [{ title: "Beispiel-Reel A", step: "Probebilder prüfen" }, { title: "Beispiel-App", step: "Neue Fassung testen" }, { title: "Beispiel-Reel mit einem langen Titel, der umbricht", step: "Stimme und Bild zusammensetzen und danach alles nochmals anschauen" }],
+  waiting: ["Beispiel-Reel B", "Beispiel-Reel C"], gpu: { name: "Beispiel-Reel D", since: ago(130), waiting: 4, pause: null },
+} });
 export async function weeks() {
   const reels = Array.from({ length: 16 }, (_, i) => ({ media_id: `d${i}`, day: day(0), permalink: "https://www.instagram.com/", caption: `Beispiel-Reel ${i + 1}: eine Frage?`, posted_at: ago(60 + i * 16 * 60), views: 900 + ((i * 731) % 2600) + (i === 3 ? 9000 : 0), skip: 40 + (i % 7) * 3, saved: 2 + i, shares: 3 + (i % 5) }));
   return { reels, snaps: reels.map((r) => ({ media_id: r.media_id, slot_h: 24, views: Math.round(r.views * 0.8) })), followers: Array.from({ length: 18 }, (_, i) => ({ day: day(17 - i), followers: 300 + i * 9 })), note: { week: "2026-01-05", body: "**Muster:** eine Frage an den Zuschauer.\n\n1. Beispiel für eine Änderung" }, notesReady: true };

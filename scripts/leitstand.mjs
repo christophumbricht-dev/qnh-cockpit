@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT, signedIn } from "./qnh-session.mjs";
-import { chatRows, countSince, cronText, gpuState, memoryRows, nextNo, skillCalls, winOk } from "./leitstand-lib.mjs";
+import { chatRows, countSince, cronText, currentStep, gpuState, memoryRows, nextNo, skillCalls, winOk, workNow } from "./leitstand-lib.mjs";
 
 const QNH = join(ROOT, "..", "..");
 const CLAUDE = join(homedir(), ".claude");
@@ -42,6 +42,12 @@ function skills(files, cache, now) {
   }
   const keep = new Date(now - 15 * 864e5).toISOString().slice(0, 10);
   return { calls: calls.filter(([d]) => d >= keep), pos };
+}
+
+// the last 6 MB of a transcript: enough for the task list of the running turn
+function tail(f, size) {
+  const buf = Buffer.alloc(Math.min(6 * 1048576, size)), fd = openSync(f, "r");
+  try { return buf.subarray(0, readSync(fd, buf, 0, buf.length, size - buf.length)).toString("utf8"); } catch { return ""; } finally { closeSync(fd); }
 }
 
 function windowsTasks() {
@@ -82,8 +88,15 @@ export function snapshot(now = Date.now()) {
   }
   const R = join(QNH, "render");
   const gpu = gpuState(text(join(R, "_gpu_owner.txt")), Object.fromEntries(list(join(R, "_gpu_wait")).map((n) => [n, text(join(R, "_gpu_wait", n)).trim()])), now);
+  const chats = chatRows(sessions, touched, conf.groups ?? [], now, { gpu, names: conf.names ?? [] });
+  const fileOf = new Map(files.map(([f, st]) => [basename(f, ".jsonl"), [f, st.size]]));
+  const stepOf = (id) => {
+    const [f, size] = fileOf.get(sessions.find((s) => s.sessionId === id)?.cliSessionId) ?? [];
+    return f ? currentStep(tail(f, size)) : "";
+  };
   return {
-    chats: chatRows(sessions, touched, conf.groups ?? [], now, { gpu, names: conf.names ?? [] }),
+    chats,
+    now: workNow(chats, stepOf, gpu, { names: conf.names ?? [], paused: existsSync(join(R, "_gpu_pause")), hour: new Date(now).getHours(), now }),
     memory,
     skills: (conf.skills ?? []).map((s) => ({ name: s.name, text: s.text, uses: countSince(used.calls, s.id, since) })),
     helpers: conf.helpers ?? [],

@@ -58,6 +58,45 @@ export function memoryRows(index, types) {
     .map((m) => ({ title: cut(m[1], 80), text: cut(m[3], 240), kind: { feedback: "arbeit", user: "dich" }[types[m[2]]] ?? "projekt" }));
 }
 
+// the step a chat is on: its own task list (update_plan calls in the transcript), replayed from the last whole list on
+export function currentStep(text) {
+  const seen = new Set();
+  let items = [];
+  for (const line of String(text).split("\n")) {
+    if (!line.includes("mcp__ccd_turn__")) continue;
+    let content;
+    try { const j = JSON.parse(line); content = j.isSidechain ? null : j.message?.content; } catch { continue; }   // half a line
+    for (const b of Array.isArray(content) ? content : []) {
+      if (b?.type !== "tool_use" || seen.has(b.id)) continue;
+      seen.add(b.id);
+      if (b.name === "mcp__ccd_turn__wrap_up") { items = []; continue; }
+      if (b.name !== "mcp__ccd_turn__update_plan") continue;
+      const i = b.input ?? {};
+      if (Array.isArray(i.items)) { items = i.items.map((x) => ({ content: x.content, status: x.status })); continue; }
+      if (i.advance) {
+        const at = items.findIndex((x) => x.status === "in_progress");
+        if (at >= 0) items[at].status = "completed";
+        const next = items.find((x) => x.status === "pending");
+        if (next) next.status = "in_progress";
+      }
+      for (const n of i.done ?? []) if (items[n - 1]) items[n - 1].status = "completed";
+      if (items[i.start - 1]) items[i.start - 1].status = "in_progress";
+    }
+  }
+  const step = items.find((x) => x.status === "in_progress")?.content;
+  return step ? cut(step, 90) : "";
+}
+
+// small part of the snapshot for «Für dich» (Christoph 21.12.2026: «dass ich sehe, dass was läuft»)
+export function workNow(chats, stepOf, gpu, { names = [], paused = false, hour = 0, now = Date.now() } = {}) {
+  const name = (c) => c.short ?? c.title;
+  return {
+    chats: chats.filter((c) => c.state === "work").map((c) => ({ title: cut(c.title, 60), step: stepOf(c.id) })),
+    waiting: chats.filter((c) => c.state === "queue" && now - Date.parse(c.at) < 3 * 60 * MIN).map(name),
+    gpu: gpu?.owner ? { name: names.find((n) => new RegExp(n.title, "i").test(gpu.owner))?.short ?? gpu.owner.replaceAll("-", " "), since: gpu.since, waiting: gpu.waiting.length, pause: paused ? (hour < 12 ? "08:00" : "23:00") : null } : null,
+  };
+}
+
 // the few cron forms in use → German
 export function cronText(cron) {
   const [m, h, dom, , dow] = String(cron).split(/\s+/);

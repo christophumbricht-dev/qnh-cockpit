@@ -18,6 +18,14 @@ export async function loadSnapshot() {
   return must(r);
 }
 
+// only the small part «what runs right now» for «Für dich» (egress: the whole snapshot is some 60 kB)
+export async function loadNow() {
+  if (DEMO) return demo.now();
+  const r = await sb().from("leitstand").select("now:data->now, updated_at").eq("machine", "gaming").maybeSingle();
+  if (r.error && /does not exist|could not find/i.test(r.error.message)) return null;
+  return must(r);
+}
+
 export async function loadWeeks() {
   if (DEMO) return demo.weeks();
   const acc = must(await sb().from("social_accounts").select("id").eq("app_id", "leesidelab").eq("platform", "instagram").maybeSingle());
