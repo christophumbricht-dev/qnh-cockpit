@@ -90,9 +90,10 @@ export function createBriefing({ S, render, toast, errorText, icon, studio }) {
     if (!b) return `${err}<section class="card"><h2>Noch kein Briefing</h2><p class="muted">Das Morgenbriefing kommt gegen 05:45, das Abendbriefing gegen 19:00.</p></section>`;
     const p = current(b, s.chosen, s.later);
     const end = p ? "" : `<section class="card br-point"><h2>Fertig ✓</h2><p class="br-text">Alles beantwortet. Claude setzt es um, sobald der Gaming-PC die Antworten abgeholt hat.</p>
+      <a class="btn br-wide" href="#today">Briefing schliessen</a>
       <label class="br-label" for="br-note">Noch etwas? Idee, Link oder Wunsch</label>
       <textarea id="br-note" name="br-note" rows="4" maxlength="1000"></textarea>
-      <div class="br-act"><button class="btn" data-action="br-wish"${s.busy ? " disabled" : ""}>Senden</button></div>
+      <div class="br-act"><button class="btn ghost" data-action="br-wish"${s.busy ? " disabled" : ""}>Senden</button></div>
       ${b.wishes.map((w) => `<p class="br-said">Gesendet: ${esc(w.note)}</p>`).join("")}</section>`;
     return `<div class="br-page">${err}${p ? pointHtml(b, p) : end}${b.points.length ? listHtml(b, p) : ""}</div>`;
   }
