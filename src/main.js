@@ -15,6 +15,7 @@ import { createStore } from "./store/ui.js";
 import { createStudio } from "./studio/ui.js";
 import { createFinance } from "./finance/ui.js";
 import { createLeitstand } from "./leitstand/ui.js";
+import { createBriefing } from "./briefing/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
@@ -74,9 +75,10 @@ const scopeBadge = (id) => appBadge(id === "qnh" ? { name: "QNH", color: "#0B728
 const finance = createFinance({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: () => SCOPES, scopeBadge });
 const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toast(t), errorText, lanes: () => agenda(), bills: () => (financeConfigured() ? finance.badge() : 0),
   apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : "App-Seite öffnen" })) });
+const briefing = createBriefing({ S, render: () => render(), toast: (t) => toast(t), errorText, icon: (n, c) => icon(n, c), studio });
 const app = () => appById(S.appId);
 const live = (a) => !a.offline && api.configured(a);
-const GLOBAL_TABS = ["today", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];
+const GLOBAL_TABS = ["today", "briefing", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];
 const isAppPage = () => !GLOBAL_TABS.includes(S.tab);
 const appTabs = (a) => ["overview", ...(a.offline ? [] : a.tabs ?? []), ...(a.store ? ["store"] : []), "roadmap"];
 
@@ -133,6 +135,7 @@ function ensureData(force = false) {
   if (qnhReady() && (api.DEMO || S.users[QNH.id])) {
     qnh.load(force);
     studio.load(force);
+    briefing.load(force);
     store.load(APPS, force);
     if (S.tab === "leitstand") leitstand.load(force);
     if (financeConfigured()) finance.load(force);
@@ -162,6 +165,7 @@ function route() {
     else S.social.filter = second && [...APPS, ...BRANDS].some((b) => b.id === second) ? second : "all"; // a channel from the sidebar, else all
   }
   else if (first === "studio") { S.tab = "studio"; studio.setItemFromRoute(second || null); }
+  else if (first === "briefing") S.tab = "briefing";
   else if (first === "leitstand") { S.tab = "leitstand"; leitstand.setPage(second); }
   else if (first === "apps") S.tab = "apps";
   else if (first === "roadmap") S.tab = "roadmap-all";
@@ -206,6 +210,7 @@ function render(force = false) {
   social.afterRender();
   if (S.tab === "studio") studio.afterRender();
   if (S.tab === "leitstand") leitstand.afterRender(root);
+  if (S.tab === "briefing") { briefing.afterRender(root); studio.afterRender(); }
 }
 
 // initials for the account button on the phone («christoph.umbricht@…» → «CU»)
@@ -235,6 +240,7 @@ function shell() {
       <button class="search-btn" data-action="search-open">${icon("search")}<span>Suchen</span><kbd>Ctrl K</kbd></button>
       <nav class="side-nav">
         ${navItem("#", S.tab === "today", icon("home"), "Für dich", todoCount, lanes.now.length ? "hot" : "")}
+        ${qnhReady() ? navItem("#briefing", S.tab === "briefing", icon("check"), "Briefing", briefing.badge(), "desk-only") : ""}
         ${qnhReady() ? navItem("#leitstand", S.tab === "leitstand", icon("net"), "Leitstand", 0) : ""}
         ${qnhReady() ? navItem("#roadmap", S.tab === "roadmap-all", icon("tasks"), "Aufgaben", 0) : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "desk-only hot") : ""}
@@ -264,7 +270,7 @@ function shell() {
       ${pageHead()}
       <main class="page">${view()}</main>
     </div>
-    ${qnhReady() && !(S.tab === "finance" && S.fin?.form) && !(S.tab === "social" && S.social?.editor) ? `<button class="fab" data-action="sheet" data-value="new" aria-label="Neu: Aufgabe, Rechnung oder Beitrag" aria-expanded="${S.sheet === "new"}">${icon("plus")}</button>` : ""}
+    ${qnhReady() && S.tab !== "briefing" && !(S.tab === "finance" && S.fin?.form) && !(S.tab === "social" && S.social?.editor) ? `<button class="fab" data-action="sheet" data-value="new" aria-label="Neu: Aufgabe, Rechnung oder Beitrag" aria-expanded="${S.sheet === "new"}">${icon("plus")}</button>` : ""}
   </div>
   ${S.sheet ? sheet() : ""}
   ${S.search.open ? palette() : ""}
@@ -292,6 +298,7 @@ function sheet() {
       ${socialConfigured() && S.social?.value?.accounts?.length ? item('data-action="go-new-post"', "chat", "Beitrag", "Instagram oder YouTube") : ""}
       ${socialConfigured() ? item('data-action="quick-package"', "folder", "Paket importieren", "Ordner oder ZIP mit post.json") : ""}`
     : `<h2>Menü</h2>
+      ${qnhReady() ? item('data-action="go" data-value="#briefing"', "check", "Briefing", "Punkt für Punkt durchgehen") : ""}
       ${qnhReady() ? item('data-action="go" data-value="#leitstand"', "net", "Leitstand", "Alle Chats, Woche, Routinen") : ""}
       ${item('data-action="go" data-value="#apps"', "grid", "Apps", APPS.map((a) => a.name).join(", "))}
       ${item('data-action="go" data-value="#hangar"', "folder", "Hangar", "Links und Ablage")}
@@ -305,6 +312,7 @@ function sheet() {
 
 function pageHead() {
   if (S.tab === "leitstand") return "";   // has its own head
+  if (S.tab === "briefing") return briefing.head();
   if (S.tab === "today") {
     const user = S.users[QNH.id] ?? Object.values(S.users).find(Boolean) ?? (api.DEMO ? { email: "christoph@setqnh.ch" } : null);
     const name = firstName(user?.email);
@@ -378,6 +386,7 @@ function view() {
   if (S.tab === "today") return todayView();
   if (S.tab === "social") return social.view();
   if (S.tab === "leitstand") return api.DEMO || S.users[QNH.id] ? leitstand.view() : `<p class="note">Für den Leitstand bei QNH Core anmelden (Seite «Für dich»).</p>`;
+  if (S.tab === "briefing") return api.DEMO || S.users[QNH.id] ? briefing.view() : `<p class="note">Für das Briefing bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (S.tab === "studio") return api.DEMO || S.users[QNH.id] ? studio.view() : `<p class="note">Für das Studio bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (S.tab === "roadmap-all") return qnh.roadmapView(null);
   if (S.tab === "hangar") return qnh.hangarView();
@@ -579,7 +588,7 @@ function todayView() {
   }).join("");
   const calm = `<div class="card calm-card">${icon("plane", "calm-icon")}<div><h2>Nichts wartet auf dich</h2><p class="muted">Keine Freigabe, keine fällige Rechnung, keine Störung. Zeit zum Fliegen.</p></div></div>`;
   return `<div class="today-grid">
-      <div class="today-main agenda">${total ? laneHtml : calm}</div>
+      <div class="today-main agenda">${briefing.card()}${total ? laneHtml : calm}</div>
       <aside class="today-side">${airCard()}${pulseCard()}</aside>
     </div>`;
 }
@@ -1145,6 +1154,7 @@ root.addEventListener("click", async (e) => {
   if (action.startsWith("soc-")) return social.onClick(action, el);
   if (action === "st-spot" || action === "st-scrub") return studio.onPointer(e);
   if (action.startsWith("st-")) return studio.onClick(action, el);
+  if (action.startsWith("br-")) return briefing.onClick(action, el);
   if (action.startsWith("leit-")) return leitstand.onClick(action, el, e);
   if (/^(rm|hg)-/.test(action)) return qnh.onClick(action, el);
   if (action.startsWith("store-")) return store.onClick(el, APPS);

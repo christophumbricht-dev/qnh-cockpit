@@ -36,6 +36,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { ROOT, args, fail, signedIn } from "./qnh-session.mjs";
 import { buildDraft } from "./studio-draft.mjs";
+import { parsePoint } from "../src/briefing/logic.js";
 import { PIPELINE_CHANNELS, inPipeline } from "../src/studio/pipeline.js";
 import { formatZurich, isPlaceholder } from "../src/social/validate.js";
 import { replacedPlaceholders } from "./social-lib.mjs";
@@ -471,7 +472,7 @@ async function ask(sb, a) {
 async function requests(sb) {
   const r = await sb.from("studio_requests").select("*").in("status", ["pending", "approved", "declined"]).order("created_at");
   if (missingTables(r.error)) throw new CliError("Die Tabelle studio_requests fehlt noch (Migration 20261028200000_studio_jobs.sql).");
-  const list = must(r).filter((q) => q.status !== "declined" || Date.now() - Date.parse(q.decided_at ?? q.created_at) < 7 * 864e5);
+  const list = must(r).filter((q) => !parsePoint(q)).filter((q) => q.status !== "declined" || Date.now() - Date.parse(q.decided_at ?? q.created_at) < 7 * 864e5);
   const label = { pending: "wartet auf Christoph", approved: "OK: jetzt machen", declined: "abgelehnt" };
   if (!list.length) return console.log("Keine offenen Fragen.");
   for (const q of list) console.log(`  ${q.id}  [${label[q.status]}]  ${q.title}${q.sentences != null ? ` · ${q.sentences} Sätze, ${q.credits} Credits` : ""}${q.answer ? `  · Christoph: ${q.answer}` : ""}`);

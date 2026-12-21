@@ -18,6 +18,7 @@
     "roadmap": "node scripts/roadmap.mjs",
     "social": "node scripts/social.mjs",
     "studio": "node scripts/studio.mjs",
+    "briefing": "node scripts/briefing.mjs",
     "finanzen": "node scripts/finanzen.mjs"
   },
   "dependencies": {

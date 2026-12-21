@@ -330,6 +330,38 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     return overview();
   }
 
+  // the post inside a point of the briefing (Christoph 21.12.2026: watch and approve there, no switching): the same
+  // player, markers and approval as on the studio page, without its navigation. null = not in the studio
+  function embed(ref, onDone) {
+    const s = st();
+    if (!s.value) return s.error ? `<p class="error">${esc(errorText(s.error))}</p>` : `<p class="muted loading">Lädt …</p>`;
+    const it = items().find((i) => i.slug === ref || i.id === ref);
+    if (!it) return null;
+    setItemFromRoute(it.id);
+    s.onDone = onDone;
+    if (!metaReady(it)) {
+      if (!metaFailed.has(it.id)) queueMicrotask(() => ensureMeta(it));
+      return `<p class="muted loading">${metaFailed.has(it.id) ? "Die Fassung liess sich nicht laden. Seite neu laden." : "Lädt die Fassung …"}</p>`;
+    }
+    queueMicrotask(() => ensureMedia(it));
+    const ver = current(it), ms = markersOf(it);
+    return `<div class="st-embed">${it.status === "idea" ? `<p class="st-pkg-text">${esc(it.pitch ?? "")}</p>` : ""}
+      ${ver && it.status !== "idea" ? `<div class="st-stage">${pagesOf(it) ? pagesView(it, ver, ms) : playerView(it, ver, ms)}</div>${s.form ? formView(it) : ""}${ms.length ? markerList(it, ver, ms) : ""}
+      <details class="br-more" data-ag-key="br-package"${S.agOpen.has("br-package") ? " open" : ""}><summary>Text, Titel und Hinweise</summary>${packageView(it, ver)}</details>` : ""}
+      ${topAction(it, ms)}</div>`;
+  }
+  const refStatus = (ref) => items().find((i) => i.slug === ref || i.id === ref)?.status ?? null;
+  // a comment written in the briefing: a marker for the whole post, then back to Claude
+  async function feedback(text) {
+    const it = item(), ver = it && current(it);
+    if (!ver) throw new Error("Zu diesem Beitrag gibt es noch keine Fassung.");
+    video.pause();
+    await wrote(async () => {
+      await data.saveMarker({ item_id: it.id, version: ver.version, target: "general", category: "text", body: text, x: null, y: null, at: null, page: null, scene_id: null, offset_s: null });
+      await data.finishReview(it);
+    });
+  }
+
   function overview() {
     const s = st();
     const monday = s.weekStart ?? mondayOf(today());
@@ -924,7 +956,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         const ok = action === "st-idea-ok";
         const note = ok ? "" : prompt("Was passt nicht? Claude schlägt dann eine andere Idee vor. (leer lassen geht auch)");
         if (note === null) return true;
-        try { await wrote(() => data.judgeIdea(it, ok, note.trim())); toast(ok ? "Idee ok. Claude macht den Entwurf." : "Verworfen. Claude schlägt eine andere Idee vor."); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.judgeIdea(it, ok, note.trim())); toast(ok ? "Idee ok. Claude macht den Entwurf." : "Verworfen. Claude schlägt eine andere Idee vor."); if (S.tab === "briefing") nextInRound(); } catch (err) { toast(errorText(err)); }
         return true;
       }
       case "st-req":
@@ -952,6 +984,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   }
 
   function nextInRound() {
+    // shown inside the briefing: stay there, the briefing goes on to its next point
+    if (S.tab === "briefing" && st().onDone) { const it = item(); video.pause(); st().onDone(it?.status, it ? index.open.get(it.id) ?? 0 : 0); return; }
     const r = st().round;
     if (r && r.idx < r.ids.length - 1) openItem(r.ids[r.idx + 1], { ...r, idx: r.idx + 1 });
     else { st().itemId = null; st().round = null; location.hash = "#studio"; render(); }
@@ -1066,5 +1100,5 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     if (!id) { st().itemId = null; st().round = null; st().lightbox = false; video.pause(); }
   };
 
-  return { load, view, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, itemForPost, setItemFromRoute };
+  return { load, view, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, itemForPost, setItemFromRoute, embed, feedback, refStatus };
 }

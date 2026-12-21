@@ -4,6 +4,7 @@
 import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import { mediaUrl as socialUrl } from "../social/data.js";
+import { PREFIX } from "../briefing/logic.js";   // the points of the briefing have their own page
 import * as demo from "./demo.js";
 import { LIST_META, keepMeta, lightVersion, withFollowUp } from "./logic.js";
 import { afterReview } from "./pipeline.js";
@@ -65,7 +66,7 @@ export async function loadMarkers() {
 
 // questions from the chats (migration 20261028200000_studio_jobs.sql). The background runs (studio_jobs) are off since 20.12.2026.
 export async function loadRuns() {
-  const r = await sb().from("studio_requests").select("*").in("status", ["pending", "approved"]).order("created_at").limit(50);
+  const r = await sb().from("studio_requests").select("*").in("status", ["pending", "approved"]).not("body", "like", `${PREFIX}%`).order("created_at").limit(50);
   if (r.error && /does not exist|could not find/i.test(r.error.message)) return { requests: [] };
   return { requests: must(r) };
 }
