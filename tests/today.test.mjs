@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAgenda, dueLabel, isoWeek, laneForDate, needsYou } from "../src/today.js";
+import { briefingTime, buildAgenda, dueLabel, isoWeek, laneForDate, needsYou, urgentDraft, urgentOnly } from "../src/today.js";
 import { financeDue, financeLane } from "../src/finance/calc.js";
 
 test("lanes from due dates", () => {
@@ -54,4 +54,28 @@ test("calendar week (ISO, as on Swiss calendars)", () => {
   assert.equal(isoWeek("2027-01-04"), 1);
   assert.equal(isoWeek("2025-12-29"), 1); // Monday of week 1 of 2026
   assert.equal(isoWeek("2026-12-31"), 53);
+});
+
+test("«Für dich» shows only what cannot wait for the next briefing", () => {
+  const lanes = buildAgenda([
+    { key: "wait", lane: "today", tone: "info", title: "12 Beiträge warten auf Sichtung" },
+    { key: "draft", lane: "now", tone: "alert", title: "Geht heute raus", urgent: true },
+    { key: "missed", lane: "week", tone: "info", title: "6 Entwürfe haben ihren Termin verpasst" },
+    { key: "tomorrow", lane: "now", tone: "alert", title: "Geht morgen raus", urgent: false },
+  ]);
+  assert.deepEqual(urgentOnly(lanes).map((i) => i.key), ["draft"]);
+  assert.deepEqual(urgentOnly(buildAgenda([])), []);
+});
+
+test("a draft is urgent on its day, but not while Claude still works on it", () => {
+  const today = "2026-12-21";
+  assert.equal(urgentDraft("2026-12-21", today), true); // no studio entry
+  assert.equal(urgentDraft("2026-12-21", today, "review1"), true);
+  assert.equal(urgentDraft("2026-12-21", today, "work"), false);
+  assert.equal(urgentDraft("2026-12-22", today, "review2"), false);
+  assert.equal(urgentDraft("2026-12-20", today, "review2"), false);
+});
+
+test("briefing hours", () => {
+  assert.deepEqual([4, 5, 8, 9, 14, 19, 22, 23].map(briefingTime), [false, true, true, false, false, true, true, false]);
 });

@@ -75,7 +75,7 @@ export function createFinance({ S, render, toast, errorText, scopes, scopeBadge 
       if (d.kind === "bill") {
         const b = d.row;
         out.push({
-          key: `bill:${b.id}`, lane, date: d.date, tone: lane === "now" ? "alert" : "info", where: "Finanzen", scope: b.scope,
+          key: `bill:${b.id}`, urgent: d.days <= 0, lane, date: d.date, tone: lane === "now" ? "alert" : "info", where: "Finanzen", scope: b.scope,
           title: `Rechnung ${b.payee}${b.amount != null ? ` · ${money(b.amount, b.currency)}` : ""}`, sub: `${dueText(d.days)}${d.estimated ? " · Fälligkeit geschätzt" : ""}`, href: "#finanzen",
           actions: [{ action: "fin-paid", id: b.id, label: "Bezahlt ✓" }],
         });

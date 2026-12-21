@@ -166,7 +166,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
 
   // ---------- for «Heute» and the sidebar ----------
   const openRequests = () => (st().value?.requests ?? []).filter((q) => q.status === "pending");
-  const badge = () => waiting().length + openRequests().length;
+  // the number in the menu: only what goes out today, the rest waits for the briefing (Christoph 21.12.2026)
+  const badge = () => dueToday().length;
   // the posts behind each card on «Für dich», earliest first; the card opens the post itself, or a round through all of them
   const byDay = (a, b) => String(a.day ?? "9").localeCompare(String(b.day ?? "9"));
   const TURN = {
@@ -175,6 +176,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     verzug: () => items().filter((i) => i.day && christophsTurn(i.status) && inPipeline(i.channel, i.format) && isLate(i.status, i.day, today())).sort(byDay),
   };
   const turnHref = (name) => { const list = TURN[name](); return list.length === 1 ? `#studio/${list[0].id}` : `#studio/${name}`; };
+  // goes out today and waits for a look (posts whose Social draft is still a placeholder)
+  const dueToday = () => TURN.sichten().filter((i) => i.day === today());
   function agenda() {
     const out = [];
     const n = TURN.sichten().length;
@@ -189,7 +192,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     const r2 = index.r2;
     const flag = r2Flag(r2.bytes);
     if (flag) out.push(flag.level === "cost"
-      ? { key: "studio-r2", lane: "now", tone: "alert", title: `Cloudflare R2 kostet jetzt etwa ${flag.usd.toFixed(2)} pro Monat`, sub: `${fmtGB(r2.bytes)} gespeichert, gratis sind ${fmtGB(R2_FREE_BYTES)}. Alte Fassungen löschen?`, where: "Studio", href: "#studio" }
+      ? { key: "studio-r2", urgent: true, lane: "now", tone: "alert", title: `Cloudflare R2 kostet jetzt etwa ${flag.usd.toFixed(2)} pro Monat`, sub: `${fmtGB(r2.bytes)} gespeichert, gratis sind ${fmtGB(R2_FREE_BYTES)}. Alte Fassungen löschen?`, where: "Studio", href: "#studio" }
       : { key: "studio-r2", lane: "today", tone: "info", title: `Cloudflare R2 fast voll: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis`, sub: "Darüber kostet es etwas. Alte Fassungen löschen?", where: "Studio", href: "#studio" });
     return out;
   }
@@ -1116,5 +1119,5 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     if (!id) { st().itemId = null; st().round = null; st().lightbox = false; video.pause(); }
   };
 
-  return { load, view, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, itemForPost, setItemFromRoute, embed, feedback, refStatus };
+  return { load, view, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, dueToday, itemForPost, setItemFromRoute, embed, feedback, refStatus };
 }

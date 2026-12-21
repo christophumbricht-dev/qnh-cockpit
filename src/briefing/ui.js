@@ -36,8 +36,10 @@ export function createBriefing({ S, render, toast, errorText, icon, studio }) {
   const lead = (b) => { const n = openPoints(b).length; return n ? `${n} ${n === 1 ? "Punkt" : "Punkte"}, etwa ${minutesLeft(b)} Min.` : "Alles beantwortet"; };
 
   // big card on «Für dich», only while something is open
-  function card() {
+  // outside the briefing hours only a quiet line: it can wait
+  function card(big = true) {
     if (!badge()) return "";
+    if (!big) return `<p class="muted small br-later"><a class="link" href="#briefing">${esc(st().value.name)}: ${esc(lead(st().value))}</a> Hat Zeit bis zum nächsten Briefing.</p>`;
     return `<a class="card br-start" href="#briefing">${icon("check", "br-ico")}<span><b>${esc(st().value.name)}</b><span class="muted small">${esc(lead(st().value))}</span></span><span class="btn">Los</span></a>`;
   }
 

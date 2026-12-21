@@ -19,7 +19,7 @@ import { createBriefing } from "./briefing/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
-import { LANES, buildAgenda, isoWeek, laneForDate, needsYou } from "./today.js";
+import { briefingTime, buildAgenda, isoWeek, laneForDate, urgentDraft, urgentOnly } from "./today.js";
 
 const TREND_RANGES = [[30, "30 Tage"], [91, "3 Monate"], [182, "6 Monate"], [365, "1 Jahr"]];
 const TAB_LABELS = { overview: "Übersicht", store: "Store & Builds", roadmap: "Roadmap", trend: "Verlauf", feedback: "Feedback", errors: "Fehler", beta: "Beta", verify: "Verifizierung", reports: "Meldungen" };
@@ -223,8 +223,7 @@ function initials() {
 // Desktop: dark sidebar (work · apps · social channels · Hangar). Phone: the same items as a bottom bar with five
 // slots (Für dich, Aufgaben, Social, Studio, Finanzen); Hangar, search and settings sit behind the initials up top.
 function shell() {
-  const lanes = agenda();
-  const todoCount = needsYou(lanes);
+  const todoCount = urgentOnly(agenda()).length;
   const navItem = (href, on, iconHtml, label, n, cls = "", extra = "") =>
     `<a href="${href}" class="nav-item${cls ? ` ${cls}` : ""}${on ? " on" : ""}"${on ? ' aria-current="page"' : ""}${extra}>${iconHtml}<span class="nav-label">${Array.isArray(label) ? `<span class="desk-text">${esc(label[0])}</span><span class="phone-text">${esc(label[1])}</span>` : esc(label)}</span>${n ? `<span class="badge${cls.includes("hot") ? " hot" : ""}">${n}</span>` : ""}</a>`;
   const appItems = APPS.map((a) => {
@@ -239,7 +238,7 @@ function shell() {
       <a href="#" class="brand" aria-label="QNH Cockpit – Für dich">${logo()}<span>QNH <b>Cockpit</b></span></a>
       <button class="search-btn" data-action="search-open">${icon("search")}<span>Suchen</span><kbd>Ctrl K</kbd></button>
       <nav class="side-nav">
-        ${navItem("#", S.tab === "today", icon("home"), "Für dich", todoCount, lanes.now.length ? "hot" : "")}
+        ${navItem("#", S.tab === "today", icon("home"), "Für dich", todoCount, todoCount ? "hot" : "")}
         ${qnhReady() ? navItem("#briefing", S.tab === "briefing", icon("check"), "Briefing", briefing.badge(), "desk-only") : ""}
         ${qnhReady() ? navItem("#leitstand", S.tab === "leitstand", icon("net"), "Leitstand", 0) : ""}
         ${qnhReady() ? navItem("#roadmap", S.tab === "roadmap-all", icon("tasks"), "Aufgaben", 0) : ""}
@@ -321,7 +320,7 @@ function pageHead() {
     const eyebrow = `${d.toLocaleDateString("de-CH", { weekday: "short" }).replace(".", "").toUpperCase()} ${d.toLocaleDateString("de-CH")} · KW ${isoWeek(day)}`;
     return `<header class="page-head hello">
       <div class="hello-row">
-        <div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(greeting())}${name ? `, ${esc(name)}` : ""}</h1><p class="lead">${esc(leadLine(agenda()))}</p></div>
+        <div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(greeting())}${name ? `, ${esc(name)}` : ""}</h1><p class="lead">${esc(leadLine(urgentOnly(agenda()).length))}</p></div>
         <div class="hello-actions">
           <button class="btn ghost" data-action="search-open">${icon("search")} Suchen <kbd>Ctrl K</kbd></button>
           ${qnhReady() ? `<button class="btn" data-action="sheet" data-value="new">${icon("plus")} Neu</button>` : ""}
@@ -411,14 +410,14 @@ function view() {
 // ---- «Für dich»: what waits for Christoph, the next posts, yesterday's reels ----------------
 
 // «2 Dinge brauchen dich jetzt, 4 sind für heute. Der Rest kann warten.»
-function leadLine(lanes) {
-  const now = lanes.now.length, today = lanes.today.length, week = lanes.week.length;
-  const things = (n, verb) => `${n} ${n === 1 ? `Sache ${verb[0]}` : `Dinge ${verb[1]}`}`;
-  if (!now && !today) return week ? `Heute ist alles erledigt. ${things(week, ["kommt", "kommen"])} diese Woche.` : "CAVOK – alles ruhig, nichts wartet auf dich.";
-  const parts = [];
-  if (now) parts.push(`${things(now, ["braucht", "brauchen"])} dich jetzt`);
-  if (today) parts.push(now ? `${today} ${today === 1 ? "ist" : "sind"} für heute` : `${things(today, ["ist", "sind"])} für heute`);
-  return `${parts.join(", ")}.${week ? " Der Rest kann warten." : ""}`;
+// true once everything that could be urgent has been read: never say «nothing to do» before that
+const urgentLoaded = () => (!socialConfigured() || !!S.social?.value) && (!qnhReady() || !!S.studio?.value) && (!financeConfigured() || S.fin?.value !== undefined);
+const urgentError = () => [S.social, S.studio, S.fin].find((x) => x?.error)?.error ?? null;
+
+function leadLine(n) {
+  if (n) return `${n === 1 ? "1 Sache braucht" : `${n} Dinge brauchen`} dich heute noch.`;
+  if (urgentError()) return "Nicht alles liess sich laden.";
+  return urgentLoaded() ? "Nichts Dringendes." : "Schaue nach, ob etwas dringend ist …";
 }
 
 function todos(a) {
@@ -451,14 +450,15 @@ function socialItems(today) {
   const acc = (p) => v.accounts.find((x) => x.id === p.account_id);
   const where = (p) => (acc(p)?.platform === "youtube" ? "YouTube" : "Instagram");
   for (const p of v.posts.filter((x) => x.status === "failed")) {
-    out.push({ key: `post:${p.id}`, lane: "now", tone: "alert", title: `Beitrag mit Fehler: «${first(p)}»`, sub: p.last_error?.slice(0, 120), where: where(p), scope: acc(p)?.app_id, href: "#social" });
+    out.push({ key: `post:${p.id}`, urgent: true, lane: "now", tone: "alert", title: `Beitrag mit Fehler: «${first(p)}»`, sub: p.last_error?.slice(0, 120), where: where(p), scope: acc(p)?.app_id, href: "#social" });
   }
   const drafts = v.posts.filter((p) => p.status === "draft" && !isPlaceholder(p));
   const at = (p) => (p.scheduled_at ? new Date(p.scheduled_at).getTime() : null);
   const missed = drafts.filter((p) => at(p) !== null && at(p) < now - 864e5); // one line, not one row each
   const urgent = drafts.filter((p) => at(p) !== null && at(p) >= now - 864e5 && at(p) < now + 864e5);
   for (const p of urgent) {
-    out.push({ key: `draft:${p.id}`, lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${first(p)}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social" });
+    const it = qnhReady() ? studio.itemForPost(p.id) : null;
+    out.push({ key: `draft:${p.id}`, urgent: urgentDraft(zurichToday(new Date(p.scheduled_at)), today, it?.status), lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${first(p)}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: it ? `#studio/${it.id}` : "#social" });
   }
   const rest = drafts.length - urgent.length - missed.length;
   if (rest) out.push({ key: "drafts", lane: "week", tone: "info", title: `${rest} Entw${rest === 1 ? "urf wartet" : "ürfe warten"} auf Freigabe`, sub: "Social → Freigabe-Runde", where: "Social", href: "#social" });
@@ -481,7 +481,7 @@ function socialItems(today) {
   for (const a of v.accounts) {
     const days = a.token_expires_at ? Math.floor((new Date(a.token_expires_at) - now) / 864e5) : null;
     if (!a.active || days === null || days >= 14) continue;
-    out.push({ key: `token:${a.id}`, lane: days < 3 ? "now" : "week", tone: "alert", title: `Instagram-Token @${a.handle} läuft in ${Math.max(days, 0)} Tagen ab`, sub: "neuen Token eintragen (docs/social-setup.md)", where: "Social", href: "#social" });
+    out.push({ key: `token:${a.id}`, urgent: days < 1, lane: days < 3 ? "now" : "week", tone: "alert", title: `Instagram-Token @${a.handle} läuft in ${Math.max(days, 0)} Tagen ab`, sub: "neuen Token eintragen (docs/social-setup.md)", where: "Social", href: "#social" });
   }
   return out;
 }
@@ -494,7 +494,10 @@ function agenda() {
   for (const a of APPS) for (const t of todos(a)) if (t.lane === "now" || t.waits) items.push({ key: `app:${a.id}:${t.href}:${t.label}`, lane: t.lane ?? "today", tone: t.tone, title: t.label, where: a.name, scope: a.id, href: t.href });
   for (const t of store.todos(APPS)) if (t.tone === "alert" || t.waits) items.push({ key: `store:${t.app.id}:${t.label}`, lane: t.tone === "alert" ? "now" : "today", tone: t.tone, title: t.label, where: t.app.name, scope: t.app.id, href: t.href });
   items.push(...socialItems(today));
-  if (qnhReady()) items.push(...studio.agenda());
+  if (qnhReady()) {
+    items.push(...studio.agenda());
+    for (const i of studio.dueToday()) if (!items.some((x) => x.href === `#studio/${i.id}`)) items.push({ key: `studio:${i.id}`, urgent: true, lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${i.title}»`, sub: "geht heute raus", where: "Studio", href: `#studio/${i.id}` });
+  }
   const ends = S.data[`${QNH.id}:pulse`]?.value?.tokenEnds;
   const left = ends ? Math.floor((Date.parse(ends) - Date.now()) / 864e5) : null;
   if (left !== null && left < 14) items.push({ key: "meta-token", lane: left < 3 ? "now" : "week", tone: "alert", title: `Facebook-Zugang für die Reel-Zahlen läuft in ${Math.max(left, 0)} Tagen ab`, sub: "erneuern: docs/social-outreach.md, Schritt 5", where: "Social", href: "#social/reel-labor" });
@@ -576,19 +579,19 @@ function pulseCard() {
     ${f ? `<p class="small">@leesidelab: <b>${num(f.followers)}</b> Follower${f.gained != null ? ` (${f.gained >= 0 ? "+" : ""}${num(f.gained)} seit gestern)` : ""}</p>` : ""}`);
 }
 
+// Only what must happen today; everything else waits for the morning or evening briefing (Christoph 21.12.2026).
 function todayView() {
-  const lanes = agenda();
-  const total = lanes.now.length + lanes.today.length + lanes.week.length;
-  const laneHtml = LANES.map(([k, title, hint]) => {
-    const list = lanes[k];
-    if (!list.length && k !== "today") return "";
-    const head = `<h2 class="lane-title"><span class="lane-dot"></span>${title}${list.length ? ` <span class="lane-count">${list.length}</span>` : ""}<span class="lane-hint">${hint}</span></h2>`;
-    if (!list.length) return `<section class="lane lane-today">${head}<p class="muted small lane-empty">Für heute ist alles erledigt ✓</p></section>`;
-    return `<section class="lane lane-${k}">${head}<ul class="ag-list">${list.map((t) => agendaItem(t, k)).join("")}</ul></section>`;
-  }).join("");
-  const calm = `<div class="card calm-card">${icon("plane", "calm-icon")}<div><h2>Nichts wartet auf dich</h2><p class="muted">Keine Freigabe, keine fällige Rechnung, keine Störung. Zeit zum Fliegen.</p></div></div>`;
+  const list = urgentOnly(agenda());
+  const err = urgentError();
+  const box = (title, text, ico = "") => `<div class="card calm-card">${ico}<div><h2>${title}</h2><p class="muted">${text}</p></div></div>`;
+  const main = list.length ? `<section class="lane lane-now"><h2 class="lane-title"><span class="lane-dot"></span>Dringend <span class="lane-count">${list.length}</span><span class="lane-hint">Muss heute sein</span></h2><ul class="ag-list">${list.map((t) => agendaItem(t, "now")).join("")}</ul></section>`
+    : err ? box("Konnte nicht alles prüfen", `${esc(errorText(err))} Lade die Seite neu.`)
+    : urgentLoaded() ? box("Nichts zu tun", "Geniesse deinen Tag.", icon("plane", "calm-icon"))
+    : `<p class="muted loading">Lädt …</p>`;
+  const hour = Number(new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).find((x) => x.type === "hour").value);
+  const big = briefingTime(hour);
   return `<div class="today-grid">
-      <div class="today-main agenda">${briefing.card()}${total ? laneHtml : calm}</div>
+      <div class="today-main agenda">${big ? briefing.card() : ""}${main}${big ? "" : briefing.card(false)}</div>
       <aside class="today-side">${airCard()}${pulseCard()}</aside>
     </div>`;
 }

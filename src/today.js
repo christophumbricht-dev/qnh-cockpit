@@ -53,5 +53,16 @@ export function buildAgenda(items) {
   return lanes;
 }
 
+// «Für dich» shows only what cannot wait for the next briefing (Christoph 21.12.2026: «nur wenn die Beiträge genau jetzt
+// approved werden müssen, weil sie heute rausgehen»). The whole list stays on the Leitstand and in the two briefings.
+export const urgentOnly = (lanes) => LANES.flatMap(([k]) => lanes[k]).filter((i) => i.urgent);
+
+// a draft of today: does it need Christoph now? Not while Claude still works on it, not on another day
+const CLAUDES_TURN = ["idea_ok", "draft_done", "work"];
+export const urgentDraft = (day, today, studioStatus = null) => day === today && !CLAUDES_TURN.includes(studioStatus);
+
+// the briefing card is big around the two briefings (05 to 09 and 19 to 23), a quiet line the rest of the day
+export const briefingTime = (hour) => (hour >= 5 && hour < 9) || (hour >= 19 && hour < 23);
+
 // how many things need Christoph today (now + today; «Diese Woche» is a look ahead)
 export const needsYou = (lanes) => lanes.now.length + lanes.today.length;
