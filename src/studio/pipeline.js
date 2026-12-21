@@ -129,3 +129,54 @@ export function pipelineBlock(items, monday, today, weeks = 4, pipeline = PIPELI
     };
   });
 }
+
+// ---------- the week as rows: one row per format and air time (Christoph 21.12.2026 «mach 4, aber füge noch die zeiten wie bei 2 hinzu») ----------
+// Leeside Instagram has fixed air times, so an empty slot shows; the other channels get one row per format in the week
+export const SLOT_ROWS = {
+  "leesidelab/instagram": [
+    { kind: "reel", label: "Reel", time: "13:00" },
+    { kind: "test", label: "Test-Reel", time: "15:30" },
+    { kind: "reel", label: "Reel", time: "18:00" },
+    { kind: "story", label: "Story", time: "20:30" },
+  ],
+};
+const KINDS = { video_long: "Video", short: "Short", reel: "Reel", test: "Test-Reel", carousel: "Karussell", image: "Bild", story: "Story" };
+const minutes = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+const kindOf = (item) => (isTestReel(item) ? "test" : KINDS[item.format] ? item.format : "reel");
+
+// the most common air time per format over the weeks of a channel → { reel: "18:00", … }
+export function usualTimes(weeks, hmOf) {
+  const seen = {};
+  for (const w of weeks) for (const d of w.days) for (const { item } of d.entries) {
+    const hm = hmOf(item);
+    if (hm) { const k = (seen[kindOf(item)] ??= {}); k[hm] = (k[hm] ?? 0) + 1; }
+  }
+  return Object.fromEntries(Object.entries(seen).map(([kind, t]) => [kind, Object.entries(t).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]]));
+}
+
+// → [{ kind, label, time, days: [{ date, off, entries: [{ item, phase, late, hm }] }] }]; hm only when a post airs half an hour
+// or more off the time of its row. A post with a time goes to the nearest row of its format, one without to the emptiest
+export function weekRows(week, channel, hmOf = () => null, usual = {}) {
+  const fixed = SLOT_ROWS[channel];
+  // Leeside's vertical videos are all reels on Instagram
+  const kind = (i) => (fixed && i.format === "short" ? "reel" : kindOf(i));
+  const present = new Set(week.days.flatMap((d) => d.entries.map((e) => kind(e.item))));
+  const free = Object.keys(KINDS).filter((k) => present.has(k) && !fixed?.some((r) => r.kind === k)).map((k) => ({ kind: k, label: KINDS[k], time: usual[k] ?? null }));
+  const rows = [...(fixed ?? []), ...free].map((r) => ({ ...r, days: week.days.map((d) => ({ date: d.date, off: d.off, entries: [] })) }));
+  week.days.forEach((d, n) => {
+    const timed = d.entries.map((e) => ({ ...e, hm: hmOf(e.item) }));
+    for (const e of [...timed.filter((x) => x.hm), ...timed.filter((x) => !x.hm)]) {
+      const mine = rows.filter((r) => r.kind === kind(e.item));
+      const gap = (r) => (e.hm && r.time ? Math.abs(minutes(e.hm) - minutes(r.time)) : 0);
+      const row = mine.reduce((a, b) => ((e.hm ? gap(b) - gap(a) : b.days[n].entries.length - a.days[n].entries.length) < 0 ? b : a));
+      row.days[n].entries.push({ ...e, hm: gap(row) >= 30 ? e.hm : null });
+    }
+  });
+  return rows;
+}
+
+// one line for a folded week
+export function weekSummary(week) {
+  const all = week.days.flatMap((d) => d.entries);
+  return { total: all.length, ready: all.filter((e) => e.phase.color === "green").length, late: all.filter((e) => e.late).length };
+}

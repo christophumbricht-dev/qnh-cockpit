@@ -1133,9 +1133,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .st-idea { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .st-idea > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 280px; }
 .st-idea-act { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
-.pl-block .blk-grid { grid-template-columns: 54px repeat(7, minmax(0, 1fr)) 40px; }
-.pl-count { font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
-.pl-count.pl-short { color: var(--pl-late); }
 .warn-text { color: var(--warn); }
 .st-rates { margin: 8px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .st-rates .chip { min-width: 64px; justify-content: center; }
@@ -1426,3 +1423,21 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .br-point .st-embed .st-controls [data-value^="scene"], .br-point .st-embed .st-controls [data-value^="frame"], .br-point .st-embed .st-controls [data-value="stop"] { display: none; }
 }
 .br-point .st-embed .st-top { width: 100%; }
+
+/* Studio Ablauf: this week open, the others one line; one row per format and air time (Christoph 21.12.2026) */
+.pl-block .blk-grid { grid-template-columns: 62px repeat(7, minmax(0, 1fr)); gap: 6px 5px; padding: 2px 0 12px; }
+.pl-block .blk-dow b { display: block; font-size: 14px; color: var(--ink); }
+.pl-block .blk-dow.today, .pl-block .blk-dow.today b { color: var(--brand); font-weight: 700; }
+.pl-row { font-size: 12.5px; line-height: 1.25; }
+.pl-row small { display: block; font-size: 11px; color: var(--muted); }
+.pl-block .pl-stack .pl-cell { height: 32px; width: 100%; }
+.pl-block .pl-stack .pl-cell:not(:only-child) { height: 24px; }
+.pl-cell.pl-none { width: 100%; height: 32px; background: none; border: 1px dashed var(--line); }
+span.pl-none { display: block; cursor: default; }
+.pl-hm { font-size: 10px; }
+.pl-week { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 620px; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pl-week span { flex: 1; text-align: right; color: var(--muted); }
+.pl-week em { font-style: normal; color: color-mix(in srgb, var(--pl-late) 65%, var(--ink)); font-weight: 700; }
+.pl-week i { font-style: normal; font-size: 18px; color: var(--brand); width: 14px; text-align: center; }
+.pl-week[aria-expanded="true"] i { transform: rotate(90deg); }
+.pl-empty { margin: 0 0 12px; }

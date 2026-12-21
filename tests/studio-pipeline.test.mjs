@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCK_ROWS, inPipeline, afterNewVersion, afterReview, cellColor, christophsTurn, deadline, isLate, phaseOf, pipelineBlock } from "../src/studio/pipeline.js";
+import { BLOCK_ROWS, inPipeline, afterNewVersion, afterReview, cellColor, christophsTurn, deadline, isLate, phaseOf, pipelineBlock, usualTimes, weekRows, weekSummary } from "../src/studio/pipeline.js";
 
 test("phaseOf: step, colour and whose turn", () => {
   assert.deepEqual([phaseOf(null).n, phaseOf(null).color, phaseOf(null).who], [1, "grey", "claude"]);
@@ -137,4 +137,36 @@ test("cellColor: a ready test reel is dark green, a ready story light green, an 
   assert.equal(reel("Test-Reel: Andermatt", "approved", "story"), "story");
   assert.equal(reel("Story", "work", "story"), "yellow");
   assert.equal(cellColor(undefined, phaseOf(null)), "grey");
+});
+
+test("weekRows: Leeside Instagram has one row per air time, gaps stay visible, an odd time is named", () => {
+  const ch = "leesidelab/instagram";
+  const it = (id, day, status, hm, format = "reel", title = id) => ({ id, channel: ch, format, status, day, title, hm });
+  const items = [
+    it("late", "2026-12-30", "approved", "20:00"), it("noon", "2026-12-30", "work", "13:00"), it("eve", "2026-12-30", "approved", "18:00"),
+    it("t", "2026-12-30", "work", "15:30", "reel", "Test-Reel: GPS"), it("s", "2026-12-29", "approved", "20:30", "story"),
+    it("only", "2026-12-31", "work", "18:00"), it("none", "2026-12-31", "idea_ok", null), it("sh", "2027-01-01", "work", null, "short"),
+    it("k", "2027-01-02", "work", null, "carousel"),
+  ];
+  const [row] = pipelineBlock(items, "2026-12-28", "2026-12-21", 1, BLOCK_ROWS.filter((r) => r.channel === ch), (i) => (i.hm ? `${i.day}T${i.hm}:00+01:00` : null));
+  const rows = weekRows(row.weeks[0], ch, (i) => i.hm);
+  assert.deepEqual(rows.map((r) => `${r.label} ${r.time}`), ["Reel 13:00", "Test-Reel 15:30", "Reel 18:00", "Story 20:30", "Karussell null"]);
+  const ids = (r, d) => rows[r].days[d].entries.map((e) => e.item.id + (e.hm ? `@${e.hm}` : ""));
+  assert.deepEqual([ids(0, 2), ids(1, 2), ids(2, 2)], [["noon"], ["t"], ["eve", "late@20:00"]]);
+  assert.deepEqual([ids(0, 3), ids(2, 3)], [["none"], ["only"]]);
+  assert.deepEqual([ids(3, 1), ids(0, 4), ids(4, 5), ids(0, 0)], [["s"], ["sh"], ["k"], []]);
+  assert.equal(rows.flatMap((r) => r.days.flatMap((d) => d.entries)).length, items.length);   // no post gets lost
+  assert.deepEqual(weekSummary(row.weeks[0]), { total: 9, ready: 3, late: row.weeks[0].days.flatMap((d) => d.entries).filter((e) => e.late).length });
+});
+
+test("weekRows: other channels get one row per format with its usual time", () => {
+  const ch = "airspaceunfolded/youtube";
+  const items = [["a", "2026-12-21", "17:00"], ["b", "2026-12-23", "17:00"], ["c", "2026-12-25", "12:00"]].map(([id, day, hm]) => ({ id, channel: ch, format: "video_long", status: "approved", day, title: id, hm }));
+  const [row] = pipelineBlock(items, "2026-12-21", "2026-12-21", 2, BLOCK_ROWS.filter((r) => r.channel === ch));
+  const usual = usualTimes(row.weeks, (i) => i.hm);
+  assert.deepEqual(usual, { video_long: "17:00" });
+  const rows = weekRows(row.weeks[0], ch, (i) => i.hm, usual);
+  assert.deepEqual(rows.map((r) => [r.label, r.time]), [["Video", "17:00"]]);
+  assert.equal(rows[0].days[4].entries[0].hm, "12:00");
+  assert.deepEqual(weekRows(row.weeks[1], ch), []);
 });

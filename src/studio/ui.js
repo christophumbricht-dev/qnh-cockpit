@@ -9,7 +9,7 @@ import * as data from "./data.js";
 import { canShareFiles, downloadFiles, fetchFile, fileName, sizeText } from "./save.js";
 import { CATEGORIES, MARKER_STATUS, splitFollowUps, R2_FREE_BYTES, SCOPES, STATUS, TARGETS, anchor, arrowStep, chosenPatch, fmtGB, fmtTime, isPages, keyAction, markersFor, openCount, r2Flag, r2Usage, remap, roundOrder, sceneAt, sceneJump, sortMarkers } from "./logic.js";
 import { WEEKPLAN, WEEK_DAYS, addDaysIso, mondayOf } from "../social/weekplan.js";
-import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock } from "./pipeline.js";
+import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock, usualTimes, weekRows, weekSummary } from "./pipeline.js";
 
 const CHANNEL_NAME = { "leesidelab/instagram": "Leeside · Instagram", "leesidelab/youtube": "Zeitkacheln · YouTube", "downwind/instagram": "Downwind · Instagram", "wolkenhof/youtube": "Wolkenhof · YouTube", "airspaceunfolded/youtube": "Airspace Unfolded · YouTube" };
 const FORMAT_NAME = { video_long: "Langes Video", reel: "Reel", short: "Short", carousel: "Karussell", image: "Bild", story: "Story" };
@@ -21,6 +21,7 @@ const today = () => { const now = Date.now(); if (now - todayCache.at > 60_000) 
 // or fast speed silenced the next video (Safari plays no sound below 50 % or above 200 %; «Ton startet nicht immer»)
 const RATE_STEP = 0.25, RATE_MIN = 0.25, RATE_MAX = 3;
 const clampRate = (r) => Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(r / RATE_STEP) * RATE_STEP));
+const HM = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" });
 const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.` : "ohne Tag");
 
 export function createStudio({ S, render, toast, errorText, approvePost, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
@@ -204,27 +205,40 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     // a channel chosen above: only its 4 weeks (Christoph 28.10.2026)
     const f = st().filter;
     const rows = pipelineBlock(items(), monday, t, 4, BLOCK_ROWS.filter((p) => f === "all" || p.channel === f), (i) => postTime(i.social_post_id));
-    const cell = (d, channel) => {
-      const it = d.items[0];
-      const who = d.phase.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : "";
-      const tip = d.off ? `${dm(d.date)} · nichts geplant (N/A)` : `${dm(d.date)} · ${d.items.length ? FORMAT_NAME[d.items[0].format] ?? "" : d.slot ? `geplant: ${d.slot.format}` : "frei"}\nSchritt ${d.phase.n} ${d.phase.name}: ${d.phase.label}${d.items.map((i) => `\n${i.title}`).join("")}${d.late ? "\nim Verzug" : ""}`;
-      const attrs = it ? `data-action="st-open" data-id="${esc(it.id)}"` : `data-action="st-day" data-channel="${esc(channel)}" data-value="${esc(d.date)}"`;
-      if (d.entries.length > 1) return `<div class="pl-stack${d.date === t ? " today" : ""}">${d.entries.map(entry(d)).join("")}</div>`;
-      return `<button class="pl-cell pl-${cellColor(it, d.phase)}${d.late ? " pl-late" : ""}${d.date === t ? " today" : ""}${d.items.length ? "" : " pl-free"}${d.off ? " pl-off" : ""}" ${attrs} title="${esc(tip)}" aria-label="${esc(tip)}">${d.off ? "N/A" : who}</button>`;
+    const hmOf = (i) => { const time = postTime(i.social_post_id); return time ? HM.format(new Date(time)) : null; };
+    // every post has its own field and opens itself; an empty field opens the day
+    const entry = (d) => ({ item: i, phase: p, late, hm }) => {
+      const time = hmOf(i);
+      const tip = `${dm(d.date)}${time ? ` ${time}` : ""} · ${isTestReel(i) ? "Test-Reel" : FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
+      return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${hm ? `<span class="pl-hm">${hm}</span>` : ""}${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
     };
-    // two or more posts on a day: one field each, one below the other, each opens its own post
-    const entry = (d) => ({ item: i, phase: p, late }) => {
-      const time = postTime(i.social_post_id);
-      const hm = time ? new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }).format(new Date(time)) : "";
-      const tip = `${dm(d.date)}${hm ? ` ${hm}` : ""} · ${isTestReel(i) ? "Test-Reel" : FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
-      return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
+    const cell = (d, r, channel, busy) => {
+      if (d.entries.length) return `<div class="pl-stack">${d.entries.map(entry(d)).join("")}</div>`;
+      const tip = `${dm(d.date)} · ${r.label}${r.time ? ` ${r.time}` : ""}: nichts geplant`;
+      // opening the day would show another row's post
+      if (busy) return `<span class="pl-cell pl-none" title="${esc(tip)}"></span>`;
+      return `<button class="pl-cell pl-none" data-action="st-day" data-channel="${esc(channel)}" data-value="${esc(d.date)}" title="${esc(tip)}" aria-label="${esc(tip)}"></button>`;
+    };
+    const table = (w, channel, usual) => {
+      const list = weekRows(w, channel, hmOf, usual);
+      if (!list.length) return `<p class="muted small pl-empty">Nichts geplant in dieser Woche.</p>`;
+      return `<div class="blk-grid"><span></span>${w.days.map((d, n) => `<span class="blk-dow${d.date === t ? " today" : ""}">${WEEK_DAYS[n]}<b>${Number(d.date.slice(8))}</b></span>`).join("")}
+        ${list.map((r) => `<span class="pl-row">${esc(r.label)}${r.time ? `<small>${r.time}</small>` : ""}</span>${r.days.map((d, n) => cell(d, r, channel, w.days[n].entries.length > 0)).join("")}`).join("")}</div>`;
+    };
+    // this week is open, the others are one line until tapped
+    const openByDefault = (weeks) => (weeks.find((w) => w.monday === mondayOf(t)) ?? weeks[0]).monday;
+    const week = (w, channel, usual, first) => {
+      const key = `${channel}|${w.monday}`;
+      const open = st().weeksOpen?.[key] ?? w.monday === first;
+      const n = weekSummary(w);
+      return `<button class="pl-week" data-action="st-fold" data-id="${esc(key)}" data-value="${open ? "0" : "1"}" aria-expanded="${open}"><b>${esc(dm(w.monday))} bis ${esc(dm(addDaysIso(w.monday, 6)))}</b>
+        <span>${n.total ? `${n.ready} von ${n.total} bereit` : "nichts geplant"}${n.late ? ` · <em>${n.late} im Verzug</em>` : ""}</span><i aria-hidden="true">›</i></button>${open ? table(w, channel, usual) : ""}`;
     };
     const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ") + ` <span class="pl-key pl-trial"></span> Test-Reel bereit <span class="pl-key pl-story"></span> Story bereit`;
     return `<section class="card pl-block"><div class="blk-head"><b>Ablauf: Idee → Entwurf → Video → Feinschliff</b>
         <button class="btn ghost" data-action="st-block" data-value="-28" aria-label="4 Wochen zurück">‹</button><span>4 Wochen ab ${esc(dm(monday))}</span><button class="btn ghost" data-action="st-block" data-value="28" aria-label="4 Wochen vor">›</button></div>
-      ${rows.map((r) => `<p class="st-ch">${esc(CHANNEL_NAME[r.channel] ?? r.channel)} · ${esc(r.label)}</p><div class="blk-grid"><span></span>${WEEK_DAYS.map((d) => `<span class="blk-dow">${d}</span>`).join("")}<span class="blk-dow">Woche</span>
-        ${r.weeks.map((w) => `<span class="blk-week">${esc(dm(w.monday))}</span>${w.days.map((d) => cell(d, r.channel)).join("")}<span class="pl-count${w.late ? " pl-short" : ""}" title="${esc(r.label)} in dieser Woche (Ziel ${w.perWeek})">${w.count}/${w.perWeek}</span>`).join("")}</div>`).join("")}
-      <p class="muted small blk-legend">${legend} · <span class="pl-key pl-late-key"></span> im Verzug · «du» = du bist dran · rechts: Beiträge der Woche (rot = zu wenige Ideen)</p>
+      ${rows.map((r) => { const usual = usualTimes(r.weeks, hmOf), first = openByDefault(r.weeks); return `<p class="st-ch">${esc(CHANNEL_NAME[r.channel] ?? r.channel)} · ${esc(r.label)}</p>${r.weeks.map((w) => week(w, r.channel, usual, first)).join("")}`; }).join("")}
+      <p class="muted small blk-legend">${legend} · <span class="pl-key pl-late-key"></span> im Verzug · «du» = du bist dran · Uhrzeit im Feld = weicht von der Zeile ab</p>
       <p class="muted small">Fristen vor dem Sendetag: Idee ${DEADLINE_DAYS[1]} Tage, Entwurf ${DEADLINE_DAYS[2]}, Video ${DEADLINE_DAYS[3]}, Feinschliff ${DEADLINE_DAYS[4]}.</p></section>`;
   }
 
@@ -974,6 +988,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "st-req":
         try { await wrote(() => data.answerRequest(id, el.dataset.value), "runs"); toast(el.dataset.value === "approved" ? "Ok. Der zuständige Chat macht weiter." : "Abgelehnt."); } catch (err) { toast(errorText(err)); }
         return true;
+      case "st-fold": s.weeksOpen = { ...s.weeksOpen, [id]: el.dataset.value === "1" }; break;
       case "st-block": {
         const n = Number(el.dataset.value);
         s.blockStart = addDaysIso(s.blockStart ?? mondayOf(today()), n);
