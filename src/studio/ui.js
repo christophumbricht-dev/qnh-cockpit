@@ -167,17 +167,24 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   // ---------- for «Heute» and the sidebar ----------
   const openRequests = () => (st().value?.requests ?? []).filter((q) => q.status === "pending");
   const badge = () => waiting().length + openRequests().length;
+  // the posts behind each card on «Für dich», earliest first; the card opens the post itself, or a round through all of them
+  const byDay = (a, b) => String(a.day ?? "9").localeCompare(String(b.day ?? "9"));
+  const TURN = {
+    sichten: () => waiting().filter((i) => LOOKING.includes(i.status)).sort(byDay),
+    ideen: () => ideas(),
+    verzug: () => items().filter((i) => i.day && christophsTurn(i.status) && inPipeline(i.channel, i.format) && isLate(i.status, i.day, today())).sort(byDay),
+  };
+  const turnHref = (name) => { const list = TURN[name](); return list.length === 1 ? `#studio/${list[0].id}` : `#studio/${name}`; };
   function agenda() {
     const out = [];
-    const n = waiting().filter((i) => LOOKING.includes(i.status)).length;
-    if (n) out.push({ key: "studio", lane: "today", tone: "info", title: `${n} ${n === 1 ? "Beitrag wartet" : "Beiträge warten"} auf Sichtung`, sub: "Digital Studio", where: "Studio", href: "#studio" });
+    const n = TURN.sichten().length;
+    if (n) out.push({ key: "studio", lane: "today", tone: "info", title: `${n} ${n === 1 ? "Beitrag wartet" : "Beiträge warten"} auf Sichtung`, sub: "Digital Studio", where: "Studio", href: turnHref("sichten") });
     const k = ideas().length;
-    if (k) out.push({ key: "studio-ideas", lane: "today", tone: "info", title: `${k} ${k === 1 ? "Idee wartet" : "Ideen warten"} auf dein Ok`, sub: "Ablauf, Schritt 1", where: "Studio", href: "#studio" });
-    const t = today();
-    const late = items().filter((i) => i.day && christophsTurn(i.status) && inPipeline(i.channel, i.format) && isLate(i.status, i.day, t)).length;
-    if (late) out.push({ key: "studio-late", lane: "now", tone: "alert", title: `${late} ${late === 1 ? "Beitrag ist" : "Beiträge sind"} im Ablauf im Verzug und ${late === 1 ? "wartet" : "warten"} auf dich`, sub: "Digital Studio", where: "Studio", href: "#studio" });
+    if (k) out.push({ key: "studio-ideas", lane: "today", tone: "info", title: `${k} ${k === 1 ? "Idee wartet" : "Ideen warten"} auf dein Ok`, sub: "Ablauf, Schritt 1", where: "Studio", href: turnHref("ideen") });
+    const lateItems = TURN.verzug(), late = lateItems.length;
+    if (late) out.push({ key: "studio-late", lane: "now", tone: "alert", title: `${late} ${late === 1 ? "Beitrag ist" : "Beiträge sind"} im Ablauf im Verzug und ${late === 1 ? "wartet" : "warten"} auf dich`, sub: late === 1 ? lateItems[0].title : "Digital Studio", where: "Studio", href: turnHref("verzug") });
     const q = openRequests().length;
-    if (q) out.push({ key: "studio-requests", lane: "today", tone: "info", title: `${q} ${q === 1 ? "Frage" : "Fragen"} von Claude ${q === 1 ? "wartet" : "warten"} auf dich`, sub: "zum Beispiel Vertonen mit ElevenLabs", where: "Studio", href: "#studio" });
+    if (q) out.push({ key: "studio-requests", lane: "today", tone: "info", title: `${q} ${q === 1 ? "Frage" : "Fragen"} von Claude ${q === 1 ? "wartet" : "warten"} auf dich`, sub: "zum Beispiel Vertonen mit ElevenLabs", where: "Studio", href: "#studio/fragen" });
     // R2 has no spending cap: flag it from 80 % of the free 10 GB, and loudly once it costs something
     const r2 = index.r2;
     const flag = r2Flag(r2.bytes);
@@ -421,7 +428,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     queueMicrotask(() => ensureMedia(it));
     const ms = markersOf(it);
     const r = s.round;
-    const nav = r ? `<span class="muted small">Wochenrunde ${r.idx + 1} von ${r.ids.length}</span>
+    const nav = r ? `<span class="muted small">${r.name ?? "Wochenrunde"} ${r.idx + 1} von ${r.ids.length}</span>
         <button class="btn ghost" data-action="st-round-step" data-value="-1"${r.idx ? "" : " disabled"}>‹ Zurück</button>
         <button class="btn ghost" data-action="st-round-step" data-value="1"${r.idx < r.ids.length - 1 ? "" : " disabled"}>Weiter ›</button>` : "";
     return `<div class="st-head"><button class="link" data-action="st-close">‹ Übersicht</button>${nav}${topAction(it, ms)}</div>
@@ -734,6 +741,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   function afterRender() {
     const slot = document.getElementById("st-video-slot");
     if (slot && video.parentElement !== slot) slot.appendChild(video);
+    const ask = st().toRequests ? document.querySelector(".st-req") : null;   // from the card «Fragen von Claude»
+    if (ask) { st().toRequests = false; ask.scrollIntoView({ block: "center" }); }
     tick();
   }
   function tick() {
@@ -1096,6 +1105,13 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   }
 
   const setItemFromRoute = (id) => {
+    if (id === "fragen") { st().toRequests = true; id = null; }
+    else if (Object.hasOwn(TURN, id ?? "")) {   // several posts behind one card: go through them with «Weiter»
+      const ids = TURN[id]().map((i) => i.id);
+      st().round = ids.length ? { ids, idx: 0, name: "Punkt" } : null;
+      id = ids[0] ?? null;
+      history.replaceState(null, "", id ? `#studio/${id}` : "#studio");   // «back» goes to «Für dich», not here again
+    }
     if (id && id !== st().itemId) { st().itemId = id; st().form = null; st().mediaFor = null; st().page = 0; st().lightbox = false; st().hook = null; }
     if (!id) { st().itemId = null; st().round = null; st().lightbox = false; video.pause(); }
   };
