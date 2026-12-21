@@ -449,8 +449,9 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         <button class="btn ghost" data-action="st-round-step" data-value="-1"${r.idx ? "" : " disabled"}>‹ Zurück</button>
         <button class="btn ghost" data-action="st-round-step" data-value="1"${r.idx < r.ids.length - 1 ? "" : " disabled"}>Weiter ›</button>` : "";
     return `<div class="st-head"><button class="link" data-action="st-close">‹ Übersicht</button>${nav}${topAction(it, ms)}</div>
-      <div class="st-title"><div><span class="muted small">${esc(CHANNEL_NAME[it.channel] ?? it.channel)} · ${esc(FORMAT_NAME[it.format] ?? it.format)} · ${esc(dm(it.day))}</span>
-        <h2>${esc(it.title || "(ohne Titel)")}</h2></div><span class="pill st-${it.status}">${inPipeline(it.channel, it.format) ? `Schritt ${phaseOf(it.status).n} · ` : ""}${esc(STATUS[it.status])}${ver ? ` · Fassung ${it.current_version}` : ""}</span></div>
+      <div class="st-title"><span class="muted small">${esc(CHANNEL_NAME[it.channel] ?? it.channel)} · ${esc(FORMAT_NAME[it.format] ?? it.format)} · ${esc(dm(it.day))}${ver ? ` · Fassung ${it.current_version}` : ""}</span>
+        <h2>${esc(it.title || "(ohne Titel)")}</h2>
+        <span class="pill st-now st-${it.status}">${esc(STATUS[it.status])}</span></div>
       ${it.status !== "dropped" ? stepper(it) : ""}
       ${claudeNote(it)}
       ${(st().value?.requests ?? []).filter((q) => q.item_id === it.id).map(requestHtml).join("")}
