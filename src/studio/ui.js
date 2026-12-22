@@ -449,7 +449,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
   // step 1: the idea as Claude proposed it
   function ideaView(it) {
     const done = it.status !== "idea";
-    return `<section class="card st-ideas"><h3>Idee</h3><p class="st-pkg-text">${esc(it.pitch || "(keine Beschreibung)")}</p>
+    const bor = parseBorrow(it.pitch);
+    const src = bor?.url && /^https:\/\/(www\.)?instagram\.com\//.test(bor.url)
+      ? `<p class="st-note"><b>${bor.kind === "Aufbau" ? "Aufbau übernommen von" : "Thema getestet nach"}:</b> <a href="${esc(bor.url)}" target="_blank" rel="noopener">${esc(bor.title || "Original-Reel")}</a> (${esc(bor.handle ?? "")}${bor.date ? `, ${esc(bor.date)}` : ""})</p>` : "";
+    return `<section class="card st-ideas"><h3>Idee</h3>${src}<p class="st-pkg-text">${esc(it.pitch || "(keine Beschreibung)")}</p>
       ${it.idea_note ? `<p class="st-note"><b>Deine Notiz:</b> ${esc(it.idea_note)}</p>` : ""}
       ${done ? `<p class="muted small">${esc(STATUS[it.status])}</p>` : `<div class="st-idea-act"><button class="btn" data-action="st-idea-ok" data-id="${esc(it.id)}">Idee ok</button>
         <button class="btn ghost" data-action="st-idea-drop" data-id="${esc(it.id)}">Andere Idee …</button></div>
