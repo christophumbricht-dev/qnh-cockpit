@@ -55,7 +55,8 @@ const markers = [
 ];
 
 const requests = [{ id: "q1", item_id: "yt3", kind: "voice", title: "Vertonen: Mountain waves explained", body: "Lee waves form when stable air flows over a ridge …", sentences: 18, credits: 1700, status: "pending", created_at: "2026-10-28T07:40:00Z" }];
-export const load = () => wait({ items, versions, markers, requests });
+const channels = { "leesidelab/instagram": { handle: "beispiel_lab", followers: 1240 }, "downwind/instagram": { handle: "beispiel_app", followers: 320 } };
+export const load = () => wait({ items, versions, markers, requests, channels });
 export async function answerRequest(qid, status, answer) { Object.assign(requests.find((q) => q.id === qid), { status, answer, decided_at: new Date().toISOString() }); emit(); }
 // demo media: pictures from public/, no videos (the player offers the PC file)
 export const url = (source) => (source?.path && !/\.mp4$/.test(source.path) ? source.path : null);

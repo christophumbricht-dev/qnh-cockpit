@@ -1125,6 +1125,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-block { margin-bottom: 14px; }
 .pl-block .blk-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .pl-block .st-ch { margin: 10px 0 6px; }
+.pl-chan { background: var(--surface-2); border-radius: 14px; padding: 10px 12px 6px; margin: 12px 0; }
+.pl-chan-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.pl-chan-logo { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface); }
+.pl-chan-name { display: grid; min-width: 0; flex: 1; } .pl-chan-name b { font-family: var(--display); font-size: 16px; }
+.pl-chan-name small, .pl-chan-fol small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-chan-fol { display: grid; text-align: right; flex: none; } .pl-chan-fol b { font-family: var(--display); font-size: 16px; }
 .pl-cell { position: relative; height: 30px; border-radius: 7px; border: 1px solid rgba(0, 0, 0, 0.2); padding: 0; cursor: pointer; font: 700 11px/1 var(--body); color: #102a43; }
 .pl-cell.pl-free { opacity: .35; cursor: default; }
 .pl-cell.today { outline: 2px solid var(--brand); outline-offset: 2px; }

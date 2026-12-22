@@ -12,6 +12,14 @@ import { WEEKPLAN, WEEK_DAYS, addDaysIso, mondayOf } from "../social/weekplan.js
 import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock, usualTimes, weekRows, weekSummary } from "./pipeline.js";
 
 const CHANNEL_NAME = { "leesidelab/instagram": "Leeside · Instagram", "leesidelab/youtube": "Zeitkacheln · YouTube", "downwind/instagram": "Downwind · Instagram", "wolkenhof/youtube": "Wolkenhof · YouTube", "airspaceunfolded/youtube": "Airspace Unfolded · YouTube" };
+// head of a channel in the Ablauf block: logo, name, platform (Christoph 22.12.2026: Vorschlag 2 mit Logo)
+const CHANNEL_HEAD = {
+  "leesidelab/instagram": { name: "Leeside Lab", platform: "Instagram", logo: "/logos/leesidelab.svg" },
+  "leesidelab/youtube": { name: "Zeitkacheln", platform: "YouTube", logo: "/logos/zeitkacheln.svg" },
+  "downwind/instagram": { name: "Downwind", platform: "Instagram", logo: "/logos/downwind.svg" },
+  "wolkenhof/youtube": { name: "Flughafen Wolkenhof", platform: "YouTube", logo: "/logos/wolkenhof.svg" },
+  "airspaceunfolded/youtube": { name: "Airspace Unfolded", platform: "YouTube", logo: "/logos/airspaceunfolded.svg" },
+};
 const FORMAT_NAME = { video_long: "Langes Video", reel: "Reel", short: "Short", carousel: "Karussell", image: "Bild", story: "Story" };
 // one formatter, and the day cached for a minute: today() runs for every card and cell of a render
 const ZURICH_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" });
@@ -234,10 +242,18 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       return `<button class="pl-week" data-action="st-fold" data-id="${esc(key)}" data-value="${open ? "0" : "1"}" aria-expanded="${open}"><b>${esc(dm(w.monday))} bis ${esc(dm(addDaysIso(w.monday, 6)))}</b>
         <span>${n.total ? `${n.ready} von ${n.total} bereit` : "nichts geplant"}${n.late ? ` · <em>${n.late} im Verzug</em>` : ""}</span><i aria-hidden="true">›</i></button>${open ? table(w, channel, usual) : ""}`;
     };
+    const chanHead = (r) => {
+      const h = CHANNEL_HEAD[r.channel] ?? { name: CHANNEL_NAME[r.channel] ?? r.channel, platform: "" };
+      const c = st().value.channels?.[r.channel];
+      const sub = [c?.handle ? `@${c.handle}` : "", h.platform, r.label && r.label !== h.platform ? r.label.replace(/^Zeitkacheln: /, "") : ""].filter(Boolean).join(" · ");
+      return `<div class="pl-chan-head">${h.logo ? `<img class="pl-chan-logo" src="${esc(h.logo)}" alt="" width="36" height="36">` : ""}
+        <div class="pl-chan-name"><b>${esc(h.name)}</b><small>${esc(sub)}</small></div>
+        ${c?.followers != null ? `<div class="pl-chan-fol"><b>${c.followers.toLocaleString("de-CH")}</b><small>Follower</small></div>` : ""}</div>`;
+    };
     const legend = STEPS.filter(Boolean).map((s) => `<span class="pl-key pl-${s.color}"></span> ${s.n < 5 ? `${s.n} ` : ""}${esc(s.name)}`).join(" ") + ` <span class="pl-key pl-trial"></span> Test-Reel bereit <span class="pl-key pl-story"></span> Story bereit`;
     return `<section class="card pl-block"><div class="blk-head"><b>Ablauf: Idee → Entwurf → Video → Feinschliff</b>
         <button class="btn ghost" data-action="st-block" data-value="-28" aria-label="4 Wochen zurück">‹</button><span>4 Wochen ab ${esc(dm(monday))}</span><button class="btn ghost" data-action="st-block" data-value="28" aria-label="4 Wochen vor">›</button></div>
-      ${rows.map((r) => { const usual = usualTimes(r.weeks, hmOf), first = openByDefault(r.weeks); return `<p class="st-ch">${esc(CHANNEL_NAME[r.channel] ?? r.channel)} · ${esc(r.label)}</p>${r.weeks.map((w) => week(w, r.channel, usual, first)).join("")}`; }).join("")}
+      ${rows.map((r) => { const usual = usualTimes(r.weeks, hmOf), first = openByDefault(r.weeks); return `<div class="pl-chan">${chanHead(r)}${r.weeks.map((w) => week(w, r.channel, usual, first)).join("")}</div>`; }).join("")}
       <p class="muted small blk-legend">${legend} · <span class="pl-key pl-late-key"></span> im Verzug · «du» = du bist dran · Uhrzeit im Feld = weicht von der Zeile ab</p>
       <p class="muted small">Fristen vor dem Sendetag: Idee ${DEADLINE_DAYS[1]} Tage, Entwurf ${DEADLINE_DAYS[2]}, Video ${DEADLINE_DAYS[3]}, Feinschliff ${DEADLINE_DAYS[4]}.</p></section>`;
   }

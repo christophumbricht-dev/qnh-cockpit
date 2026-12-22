@@ -41,14 +41,30 @@ export async function loadStudio() {
   const from = windowStart();
   const query = (versionCols) => sb().from("studio_items").select(`*, studio_versions(${versionCols}), studio_markers(*)`)
     .or(`day.gte.${from},day.is.null`).order("day", { ascending: true, nullsFirst: false }).limit(1000);
-  let [r, runs] = await Promise.all([query(LIST_VERSION_COLS), loadRuns()]);
+  let [r, runs, channels] = await Promise.all([query(LIST_VERSION_COLS), loadRuns(), loadChannels()]);
   if (r.error && /does not exist|could not find/i.test(r.error.message)) return null;
   if (r.error) r = await query("*");   // the light list was refused (e.g. a renamed column): the whole rows as before
   const rows = must(r);
   const versions = [], markers = [];
   const items = rows.map(({ studio_versions: v = [], studio_markers: m = [], ...item }) => { versions.push(...v.map(lightVersion)); markers.push(...m); return item; });
   markers.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  return { items, versions, markers, ...runs };
+  return { items, versions, markers, ...runs, channels };
+}
+
+// the head of each channel in the Ablauf block (Christoph 22.12.2026, «Nummer 2 mit Logo»): handle and latest followers.
+// Two small requests; a failure only leaves the heads without numbers.
+async function loadChannels() {
+  try {
+    const accs = must(await sb().from("social_accounts").select("id, app_id, handle, platform").eq("active", true));
+    const since = new Date(Date.now() - 4 * 86400e3).toISOString().slice(0, 10);
+    const days = must(await sb().from("social_account_stats").select("account_id, day, followers:metrics->followers_count").in("account_id", accs.map((a) => a.id)).gte("day", since).order("day"));
+    const out = {};
+    for (const a of accs) {
+      const last = days.filter((d) => d.account_id === a.id && d.followers != null).at(-1);
+      out[`${a.app_id}/${a.platform}`] = { handle: a.handle, followers: last ? Number(last.followers) : null };
+    }
+    return out;
+  } catch { return {}; }
 }
 
 // Egress (19.12.2026): a whole studio load is about 4 MB (studio_versions.meta alone 2.8 MB). A marker set or judged,
