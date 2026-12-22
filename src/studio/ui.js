@@ -9,6 +9,7 @@ import * as data from "./data.js";
 import { canShareFiles, downloadFiles, fetchFile, fileName, sizeText } from "./save.js";
 import { CATEGORIES, MARKER_STATUS, splitFollowUps, R2_FREE_BYTES, SCOPES, STATUS, TARGETS, anchor, arrowStep, chosenPatch, fmtGB, fmtTime, isPages, keyAction, markersFor, openCount, r2Flag, r2Usage, remap, roundOrder, sceneAt, sceneJump, sortMarkers } from "./logic.js";
 import { WEEKPLAN, WEEK_DAYS, addDaysIso, mondayOf } from "../social/weekplan.js";
+import { parseBorrow } from "../social/lab.js";
 import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock, usualTimes, weekRows, weekSummary } from "./pipeline.js";
 
 const CHANNEL_NAME = { "leesidelab/instagram": "Leeside · Instagram", "leesidelab/youtube": "Zeitkacheln · YouTube", "downwind/instagram": "Downwind · Instagram", "wolkenhof/youtube": "Wolkenhof · YouTube", "airspaceunfolded/youtube": "Airspace Unfolded · YouTube" };
@@ -218,7 +219,12 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     const entry = (d) => ({ item: i, phase: p, late, hm }) => {
       const time = hmOf(i);
       const tip = `${dm(d.date)}${time ? ` ${time}` : ""} · ${isTestReel(i) ? "Test-Reel" : FORMAT_NAME[i.format] ?? ""}\nSchritt ${p.n} ${p.name}: ${p.label}\n${i.title}${late ? "\nim Verzug" : ""}`;
-      return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${hm ? `<span class="pl-hm">${hm}</span>` : ""}${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
+      const bor = parseBorrow(i.pitch);
+      const copy = !bor ? "" : bor.kind === "Aufbau"
+        ? `<span class="pl-copy pl-copy-a" title="Aufbau übernommen, Vorbild 3 bis 4 Monate alt"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H10"/></svg><i>3–4M</i></span>`
+        : `<span class="pl-copy pl-copy-i" title="Thema getestet, Vorbild 4 bis 8 Wochen alt"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 10.5a4.5 4.5 0 1 1 5 0V12h-5z"/><path d="M6 14h4"/></svg><i>4–8W</i></span>`;
+      const tip2 = bor ? `${tip}\n${bor.kind === "Aufbau" ? "Aufbau übernommen" : "Thema getestet"} nach ${bor.handle ?? "anderem Kanal"}${bor.date ? ` vom ${bor.date}` : ""}` : tip;
+      return `<button class="pl-cell pl-${cellColor(i, p)}${late ? " pl-late" : ""}" data-action="st-open" data-id="${esc(i.id)}" title="${esc(tip2)}" aria-label="${esc(tip2)}">${copy}${hm ? `<span class="pl-hm">${hm}</span>` : ""}${p.who === "christoph" ? `<span class="pl-you" title="du bist dran">du</span>` : ""}</button>`;
     };
     const cell = (d, r, channel, busy) => {
       if (d.entries.length) return `<div class="pl-stack">${d.entries.map(entry(d)).join("")}</div>`;
