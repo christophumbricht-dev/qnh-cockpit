@@ -221,3 +221,41 @@ export function ourWeek(reels, days = 7) {
   }
   return { usual, list: [...best.values()].map((r) => ({ ...r, factor: usual ? r.views / usual : null })).sort((a, b) => b.views - a.views) };
 }
+
+// ---------- reels after other channels (Christoph 22.12.2026) ----------
+// Every week two reels follow another channel's hit: «Aufbau» copies the structure of a reel 3 to 4 months old
+// (own pictures and words), «Inhalt» takes the topic of a reel 4 to 8 weeks old. The studio item says so in its pitch:
+// «Konkurrenz Aufbau: @handle · 12.8.2026 · original title · https://www.instagram.com/reel/…/»
+export const BORROW = { Aufbau: "Aufbau übernommen (Original 3 bis 4 Monate alt)", Inhalt: "Thema getestet (Original 4 bis 8 Wochen alt)" };
+export function parseBorrow(pitch) {
+  const m = /^Konkurrenz (Aufbau|Inhalt):\s*(.+)$/m.exec(pitch ?? "");
+  if (!m) return null;
+  const parts = m[2].split(" · ").map((x) => x.trim()).filter(Boolean);
+  const out = { kind: m[1], handle: null, date: null, title: null, url: null };
+  for (const p of parts) {
+    if (!out.handle && /^@[\w.]+$/.test(p)) out.handle = p;
+    else if (!out.url && /^https:\/\/\S+$/.test(p)) out.url = p;
+    else if (!out.date && /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(p)) out.date = p;
+    else if (!out.title) out.title = p;
+  }
+  return out;
+}
+const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// → [{ start, end, rows: [{ kind, item, src }] }] for this week and the next two; a missing kind is a row without item
+export function borrowWeeks(items, channel = HOME, now = new Date(), weeks = 3) {
+  const first = mondayOf(now);
+  return Array.from({ length: weeks }, (_, i) => {
+    const s = new Date(first); s.setDate(s.getDate() + 7 * i);
+    const e = new Date(s); e.setDate(e.getDate() + 6);
+    const [a, b] = [ymd(s), ymd(e)];
+    const found = (items ?? []).filter((it) => it.status !== "dropped" && (it.channel ?? HOME) === channel && it.day >= a && it.day <= b)
+      .map((it) => ({ item: it, src: parseBorrow(it.pitch) })).filter((x) => x.src)
+      .sort((x, y) => x.item.day.localeCompare(y.item.day));
+    const rows = Object.keys(BORROW).flatMap((k) => {
+      const mine = found.filter((x) => x.src.kind === k);
+      return mine.length ? mine.map((x) => ({ kind: k, ...x })) : [{ kind: k, item: null, src: null }];
+    });
+    return { start: a, end: b, rows };
+  });
+}

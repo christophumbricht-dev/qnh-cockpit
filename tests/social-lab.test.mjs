@@ -121,3 +121,22 @@ test("YouTube: the watch time comes later than the views and is taken from the d
   }
   assert.equal(ourReels(rows, now).length, 0);
 });
+
+import { parseBorrow, borrowWeeks } from "../src/social/lab.js";
+test("parseBorrow reads the competitor line of a pitch", () => {
+  const p = parseBorrow("Idea text\nKonkurrenz Aufbau: @piloteautrement · 12.8.2026 · Why do pilots land so hard? · https://www.instagram.com/reel/X1/");
+  assert.deepEqual(p, { kind: "Aufbau", handle: "@piloteautrement", date: "12.8.2026", title: "Why do pilots land so hard?", url: "https://www.instagram.com/reel/X1/" });
+  assert.equal(parseBorrow("no line"), null);
+  assert.equal(parseBorrow("Konkurrenz Inhalt: @x.y").handle, "@x.y");
+});
+test("borrowWeeks fills three weeks and marks missing kinds", () => {
+  const items = [
+    { id: "a", channel: "leesidelab/instagram", day: "2026-12-23", status: "idea", title: "A", pitch: "Konkurrenz Inhalt: @a · T" },
+    { id: "b", channel: "leesidelab/instagram", day: "2027-01-05", status: "dropped", title: "B", pitch: "Konkurrenz Aufbau: @b" },
+    { id: "c", channel: "app/instagram", day: "2026-12-29", status: "idea", title: "C", pitch: "Konkurrenz Aufbau: @c" },
+  ];
+  const w = borrowWeeks(items, "leesidelab/instagram", new Date(2026, 11, 22, 12));
+  assert.deepEqual(w.map((x) => x.start), ["2026-12-21", "2026-12-28", "2027-01-04"]);
+  assert.deepEqual(w[0].rows.map((r) => [r.kind, r.item?.id ?? null]), [["Aufbau", null], ["Inhalt", "a"]]);
+  assert.ok(w[1].rows.every((r) => !r.item) && w[2].rows.every((r) => !r.item));
+});

@@ -394,3 +394,9 @@ export async function setCompetitorActive(id, active) {
   must(await sb().from("competitor_channels").update({ active }).eq("id", id), "competitor");
 }
 export const runCompetitors = async () => (DEMO ? demo.runCompetitors() : op({ op: "competitors" }));
+
+// reels after other channels (Christoph 22.12.2026): studio items whose pitch starts a line with «Konkurrenz Aufbau:» or «Konkurrenz Inhalt:»
+export async function loadBorrowPlan(from) {
+  if (DEMO) return [];
+  return must(await sb().from("studio_items").select("id, channel, title, day, status, pitch, slug").gte("day", from).like("pitch", "%Konkurrenz %:%").order("day").limit(200), "borrowed reels");
+}

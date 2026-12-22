@@ -6,7 +6,7 @@ import * as data from "./data.js";
 import { fmtViews } from "./competitors.js";
 import { rulesHtml } from "./rules.js";
 import { followerSvg, momentumSvg } from "./lab-charts.js";
-import { bestVsWeak, channelKey, channelReels, commentTargets, COMMENTS_PER_DAY, goalSummary, GOAL, HOME, igStandouts, kindsOf, LESSON_SOURCE, LESSON_STATUS, ofChannel, ourReels, ourWeek, outliers, parseIgHandle, POST_KINDS, SMALL_STEPS, STEPS, watchedBy } from "./lab.js";
+import { bestVsWeak, channelKey, channelReels, commentTargets, COMMENTS_PER_DAY, goalSummary, GOAL, HOME, igStandouts, kindsOf, BORROW, borrowWeeks, LESSON_SOURCE, LESSON_STATUS, ofChannel, ourReels, ourWeek, outliers, parseIgHandle, POST_KINDS, SMALL_STEPS, STEPS, watchedBy } from "./lab.js";
 
 const CHANNEL_KEY = "qnh-lab-channel";
 const firstLine = (t, max = 90) => { const l = String(t ?? "").split("\n")[0].trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
@@ -49,7 +49,10 @@ export function createLab({ S, render, toast, errorText, youtube, label = (a) =>
     const s = st();
     if (s.loading || (s.value !== undefined && !force)) return;
     s.loading = true;
-    const [lab, targets, tokenEnds] = await Promise.allSettled([data.loadLab(), data.loadCommentTargets(), data.metaTokenExpiry()]);
+    const mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const from = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
+    const [lab, targets, tokenEnds, borrow] = await Promise.allSettled([data.loadLab(), data.loadCommentTargets(), data.metaTokenExpiry(), data.loadBorrowPlan(from)]);
+    s.borrow = borrow.value ?? null;
     if (lab.status === "rejected") toast(errorText(lab.reason));
     s.value = lab.value ?? null;
     s.targets = targets.value ?? null;
@@ -70,7 +73,23 @@ export function createLab({ S, render, toast, errorText, youtube, label = (a) =>
     if (id && !s.posts[id]) { loadPosts(id); return channelBar() + `<p class="muted">Lade Zahlen …</p>`; }
     const reels = ourReels(s.posts[id], new Date(), kind());
     return channelBar() + (isHome() ? commentCard() : "") + weekCard(reels) + goalCard(reels) + rulesCard() + compareCard(reels) + ourCard(reels)
-      + (isYt() ? "" : standoutCard()) + lessonsCard() + (isYt() ? youtube(key()) : channelsCard());
+      + (isYt() ? "" : borrowCard() + standoutCard()) + lessonsCard() + (isYt() ? youtube(key()) : channelsCard());
+  }
+
+  // reels after other channels' hits, this week and the next two (Christoph 22.12.2026)
+  function borrowCard() {
+    const s = st();
+    if (s.borrow === null) return "";
+    const dm = (d) => { const [, m, x] = d.split("-"); return `${+x}.${+m}.`; };
+    const label = (i) => ["Diese Woche", "Nächste Woche", "Übernächste Woche"][i];
+    const weeks = borrowWeeks(s.borrow ?? [], key()).map((w, i) => `<div class="lab-borrow-week"><h4>${label(i)} <span class="muted small">${dm(w.start)} bis ${dm(w.end)}</span></h4><ul class="lab-list">${w.rows.map((r) => {
+      if (!r.item) return `<li><b>${esc(r.kind)}</b><span class="muted small">noch nicht geplant</span></li>`;
+      const src = r.src, orig = [src.handle, src.date ? `vom ${src.date}` : null].filter(Boolean).join(", ");
+      return `<li><a href="#studio/${esc(r.item.id)}"><b>${esc(r.kind)} · ${esc(dm(r.item.day))} ${esc(r.item.title)}</b></a>
+        <span class="muted small">nach ${src.url ? `<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer">${esc(src.title || "Original")}</a>` : esc(src.title || "Original")}${orig ? ` (${esc(orig)})` : ""} · ${esc(r.item.status)}</span></li>`;
+    }).join("")}</ul></div>`).join("");
+    return `<section class="card"><h3>Nach Treffern anderer Kanäle</h3>
+      <p class="muted small">Jede Woche zwei: ${esc(BORROW.Aufbau)}, ${esc(BORROW.Inhalt)}. Eigene Bilder und Worte, nie kopiert.</p>${weeks}</section>`;
   }
 
   // replaces the old tab «Bei anderen» (Christoph 20.12.2026): no AI, he opens the reel and comments by hand

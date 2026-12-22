@@ -1490,3 +1490,7 @@ span.pl-none { display: block; cursor: default; }
 .pl-week i { font-style: normal; font-size: 18px; color: var(--brand); width: 14px; text-align: center; }
 .pl-week[aria-expanded="true"] i { transform: rotate(90deg); }
 .pl-empty { margin: 0 0 12px; }
+
+/* Reel-Labor: reels after other channels (22.12.2026) */
+.lab-borrow-week h4{margin:12px 0 4px;font-size:15px}
+.lab-borrow-week:first-of-type h4{margin-top:6px}
