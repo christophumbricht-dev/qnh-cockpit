@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerLine, answerPatch, current, latest, minutesLeft, openPoints, parsePoint, pointRow, toDo, wishRow } from "../src/briefing/logic.js";
+import { parseKanal, parseZeit, answerLine, answerPatch, current, latest, minutesLeft, openPoints, parsePoint, pointRow, toDo, wishRow } from "../src/briefing/logic.js";
 
 const row = (id, briefing, n, extra = {}, body = {}) => ({ id, status: "pending", answer: null, decided_at: null, ...pointRow(briefing, n, { title: `Punkt ${id}`, advice: "Ja", minutes: 2, ...body }), ...extra });
 
@@ -53,4 +53,33 @@ test("work list: answered points and wishes, not the open or finished ones", () 
   assert.match(answerLine(parsePoint(w)), /WUNSCH: Idee: Reel über Nebel/);
   assert.equal(openPoints(latest(rows)).length, 1);
   assert.equal(latest(rows).wishes.length, 1);
+});
+
+test("a point can name a Claude chat and open it", () => {
+  const link = "claude://claude.ai/epitaxy/local_737a7bd1-1b47-40af-9477-44821c220e75";
+  const p = parsePoint(row("c", "2026-12-22-morgen", 1, {}, { chat: "02 · Airspace unfolded", open: link, info: true }));
+  assert.equal(p.chat, "02 · Airspace unfolded");
+  assert.equal(p.open, link);
+  assert.equal(p.info, true);
+  assert.equal(parsePoint({ body: '{"briefing":"2026-12-22-morgen","open":"javascript:alert(1)"}' }).open, null);
+  assert.throws(() => pointRow("2026-12-22-morgen", 1, { title: "x", advice: "y", open: "https://evil.example" }), /open/);
+});
+
+test("the time card keeps only sane numbers", () => {
+  const z = { total: 62, slots: [14, 30, 18], hours: Array(24).fill(1), avg: Array(24).fill(2), avgTotal: 296 };
+  const p = parsePoint(row("z", "2026-12-22-abend", 1, {}, { info: true, zeit: z }));
+  assert.equal(p.zeit.total, 62);
+  assert.deepEqual(p.zeit.goal, [15, 0, 15]);
+  assert.equal(parseZeit({ hours: [1, 2], slots: [1, 2, 3] }), null);
+  assert.equal(parseZeit({ ...z, hours: Array(24).fill("x") }).hours[0], 0);
+  assert.throws(() => pointRow("2026-12-22-abend", 1, { title: "x", advice: "y", zeit: { hours: [] } }), /zeit/);
+});
+
+test("a channel card keeps numbers and only real post links", () => {
+  const k = { handle: "leesidelab", platform: "instagram", followers: 2237, followersDelta: 1, viewsDelta: 3415, viewsPrev: 31073, best: { title: "Remote tower", views: 49830, delta: 1785, url: "https://www.instagram.com/reel/abc123/" }, notes: ["3 Beiträge"] };
+  const p = parsePoint(row("k", "2026-12-22-morgen", 1, {}, { info: true, kanal: k, advice: "" }));
+  assert.equal(p.kanal.followers, 2237);
+  assert.equal(p.kanal.best.url, "https://www.instagram.com/reel/abc123/");
+  assert.equal(parseKanal({ ...k, best: { ...k.best, url: "javascript:alert(1)" } }).best.url, null);
+  assert.equal(parseKanal({ ...k, views: undefined }).views, null);
 });

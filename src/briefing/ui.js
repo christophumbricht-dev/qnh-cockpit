@@ -5,6 +5,42 @@ import * as data from "./data.js";
 import { christophsTurn } from "../studio/pipeline.js";
 import { current, latest, minutesLeft, openPoints } from "./logic.js";
 
+// the card «Deine Zeit mit Claude heute» (evening briefing): total, three bars against the goal, minutes per hour
+function zeitHtml(z) {
+  const names = ["morgens", "tagsüber", "abends"];
+  const scale = Math.max(60, ...z.slots);
+  const bars = z.slots.map((v, i) => `<div class="zt-row"><span>${names[i]}</span><span class="zt-track"><span class="zt-fill${v > z.goal[i] ? " over" : ""}" style="width:${(v / scale) * 100}%"></span><span class="zt-goal" style="left:${(z.goal[i] / scale) * 100}%"></span></span><b>${v}</b><small>Ziel ${z.goal[i]}</small></div>`).join("");
+  const max = Math.max(10, ...z.hours, ...z.avg), W = 240, H = 80, w = W / 24;
+  const inSlot = (h) => h < 10 || h >= 17;
+  const cols = z.hours.map((v, h) => {
+    const bh = (v / max) * H, ah = (z.avg[h] / max) * H;
+    return `${bh > 0.5 ? `<rect x="${h * w + 1}" y="${H - bh}" width="${w - 2}" height="${bh}" rx="1.5" class="${inSlot(h) ? "zt-in" : "zt-out"}"><title>${h}:00 bis ${h + 1}:00: ${Math.round(v)} Min.</title></rect>` : ""}${ah > 0.5 ? `<line x1="${h * w + 1}" x2="${(h + 1) * w - 1}" y1="${H - ah}" y2="${H - ah}" class="zt-avg"/>` : ""}`;
+  }).join("");
+  return `<div class="zt">
+    <p class="zt-big">${z.total}<span> Minuten · Ziel ${z.goal.reduce((a, b) => a + b, 0)}</span></p>
+    ${z.avgTotal ? `<p class="muted small">Vorwoche im Schnitt ${z.avgTotal} Minuten pro Tag</p>` : ""}
+    ${bars}
+    <svg class="zt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Minuten pro Stunde">${cols}</svg>
+    <div class="zt-axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+    <p class="zt-legend"><i class="zt-in"></i>in den Briefing-Zeiten <i class="zt-out"></i>dazwischen <i class="zt-avgkey"></i>Schnitt Vorwoche</p>
+  </div>`;
+}
+
+// one channel: followers and views with the change over 24 hours, the best post, notes
+const fmt = (n) => (n === null ? "–" : n.toLocaleString("de-CH"));
+const signed = (n) => (n === null ? "" : `<span class="kn-d ${n > 0 ? "up" : n < 0 ? "down" : ""}">${n > 0 ? "+" : n < 0 ? "−" : "±"}${fmt(Math.abs(n))}</span>`);
+function kanalHtml(k) {
+  const vs = k.viewsPrev === null ? "" : `<small>Vortag ${fmt(k.viewsPrev)}</small>`;
+  return `<div class="kn">
+    <div class="kn-tiles">
+      <div><p class="kn-l">Follower</p><p class="kn-v">${fmt(k.followers)}</p>${signed(k.followersDelta)}<small> in 24 h</small></div>
+      <div><p class="kn-l">Views in 24 h</p><p class="kn-v">${fmt(k.viewsDelta)}</p>${vs}${k.views !== null ? `<small>${fmt(k.views)} insgesamt</small>` : ""}</div>
+    </div>
+    ${k.best ? `<div class="kn-best"><p class="kn-l">Bester Beitrag der letzten 24 h</p><p><b>${esc(k.best.title)}</b></p><p class="muted small">+${fmt(k.best.delta)} Views, insgesamt ${fmt(k.best.views)}</p>${k.best.url ? `<a class="link small" href="${esc(k.best.url)}" target="_blank" rel="noopener">Ansehen</a>` : ""}</div>` : ""}
+    ${k.notes.length ? `<ul class="kn-notes">${k.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
 const SAID = { yes: "Ja", no: "Nein", change: "Ändern", done: "Erledigt" };
 
 export function createBriefing({ S, render, toast, errorText, icon, studio }) {
@@ -66,13 +102,14 @@ export function createBriefing({ S, render, toast, errorText, icon, studio }) {
     const img = !p.image ? "" : url === "x" ? `<p class="note">Das Bild lässt sich nicht laden.</p>` : url === "…" || !url ? `<p class="muted small">Bild lädt …</p>` : `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="br-img" src="${esc(url)}" alt="Bild zu Punkt ${p.n}"></a>`;
     const dis = s.busy ? " disabled" : "";
     return `<section class="card br-point">
-      <p class="eyebrow">Punkt ${b.points.indexOf(p) + 1} von ${b.points.length}${p.minutes ? ` · ${p.minutes} Min.` : ""}</p>
+      <p class="eyebrow">Punkt ${b.points.indexOf(p) + 1} von ${b.points.length}${p.minutes ? ` · ${p.minutes} Min.` : ""}${p.info ? " · nur zur Info" : ""}</p>
       <h2>${esc(p.title)}</h2>
-      ${p.text ? `<p class="br-text">${esc(p.text)}</p>` : ""}${img}
-      ${p.advice ? `<p class="br-advice"><b>Empfehlung:</b> ${esc(p.advice)}</p>` : ""}
+      ${p.text ? `<p class="br-text">${esc(p.text)}</p>` : ""}${img}${p.zeit ? zeitHtml(p.zeit) : ""}${p.kanal ? kanalHtml(p.kanal) : ""}
+      ${p.advice ? `<p class="br-advice"><b>${p.zeit ? "Grösster Brocken" : "Empfehlung"}:</b> ${esc(p.advice)}</p>` : ""}
       ${post ?? ""}${p.link && !post ? `<a class="btn ghost br-wide" href="${esc(p.link)}">Im Cockpit ansehen</a>` : ""}
+      ${p.chat ? `<p class="muted small br-chat">Chat: <b>${esc(p.chat)}</b></p>` : ""}${p.open ? `<a class="btn ghost br-wide" href="${esc(p.open)}">In Claude öffnen</a>` : ""}
       ${p.verdict ? `<p class="br-said">Deine Antwort: <b>${SAID[p.verdict]}</b>${p.note ? ` · ${esc(p.note)}` : ""}</p>` : ""}
-      ${p.status === "done" ? "" : `${turn || (post && p.verdict) ? "" : post ? `<div class="br-act"><button class="btn" data-action="br-answer" data-value="yes"${dis}>Weiter</button></div>` : `<div class="br-act"><button class="btn ghost" data-action="br-answer" data-value="no"${dis}>Nein</button><button class="btn" data-action="br-answer" data-value="yes"${dis}>✓ ${esc(p.yes || "Ja")}</button></div>`}
+      ${p.status === "done" ? "" : `${turn || (post && p.verdict) ? "" : post ? `<div class="br-act"><button class="btn" data-action="br-answer" data-value="yes"${dis}>Weiter</button></div>` : `<div class="br-act">${p.info ? "" : `<button class="btn ghost" data-action="br-answer" data-value="no"${dis}>Nein</button>`}<button class="btn" data-action="br-answer" data-value="yes"${dis}>✓ ${esc(p.yes || "Ja")}</button></div>`}
       <label class="br-label" for="br-note">Etwas ändern? Schreiben oder diktieren</label>
       <textarea id="br-note" name="br-note" rows="3" maxlength="900" placeholder="Zum Beispiel: Titel kürzer, und erst am Donnerstag"></textarea>
       <div class="br-act"><button class="btn ghost" data-action="br-later"${dis}>Später</button><button class="btn ghost" data-action="br-answer" data-value="change"${dis}>So ändern</button></div>`}

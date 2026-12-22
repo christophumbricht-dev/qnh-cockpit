@@ -3,6 +3,7 @@
 //
 //   npm run briefing -- neu <punkte.json>       { "slot": "morgen" | "abend", "punkte": [{ "title", "text", "advice", "minutes", "image", "link", "yes" }] }
 //                                               image = file on this PC; link = "#studio/<slug>" (approvals happen there, "yes": "Erledigt")
+//                                               chat = name of a Claude chat, open = its link from list_sessions (button «In Claude öffnen»); info: true = not a question
 //   npm run briefing -- antworten               answers that nobody has worked on yet
 //   npm run briefing -- erledigt <id> [<id> …]  worked on (then Christoph can no longer change the answer)
 //   npm run briefing -- warten                  runs until stopped: prints new answers once Christoph has paused for a minute
@@ -23,7 +24,7 @@ async function create(sb, file) {
   const { slot, punkte } = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   if (!["morgen", "abend"].includes(slot)) throw new Error("slot muss morgen oder abend sein.");
   if (!Array.isArray(punkte) || !punkte.length || punkte.length > 20) throw new Error("Es braucht 1 bis 20 Punkte.");
-  if (punkte.filter((p) => !/^#studio\/./.test(p.link ?? "")).length > 5) throw new Error("Höchstens 5 Fragen (Beiträge aus dem Studio zählen nicht dazu).");
+  if (punkte.filter((p) => !/^#studio\/./.test(p.link ?? "") && p.info !== true).length > 5) throw new Error("Höchstens 5 Fragen (Beiträge aus dem Studio und Infos zählen nicht dazu).");
   const id = `${today()}-${slot}`;
   const rows = punkte.map((p, i) => pointRow(id, i + 1, p));   // check everything before the first write
   for (const [i, p] of punkte.entries()) {
