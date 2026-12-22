@@ -7,7 +7,7 @@ import { rulesHtml } from "../social/rules.js";
 import { loadSnapshot, loadWeeks } from "./data.js";
 import { BOX, CHECK, STATE, cutText, fallsOut, goalSum, headline, islandPlaces, isStale, needsOf, topChats, usedBy, weekCompare } from "./logic.js";
 
-export const PAGES = [["", "Netz"], ["infra", "Infrastruktur"], ["woche", "Diese Woche"], ["routinen", "Routinen"], ["gedaechtnis", "Gedächtnis"], ["ziel", "1 Million"]];
+export const PAGES = [["", "Netz"], ["infra", "Infrastruktur"], ["woche", "Diese Woche"], ["routinen", "Routinen"], ["gedaechtnis", "Gedächtnis"], ["lernen", "Lernpakete"], ["ziel", "1 Million"]];
 const C = [625, 440];
 const HUB = {
   leeside: { name: ["Leeside", "Lab"], x: 400, y: 262, c: "#0E9AB0", bg: "#DDF5F8", slots: [[400, 100], [205, 100], [110, 182], [110, 264], [110, 346]] },
@@ -227,6 +227,16 @@ export function createLeitstand({ S, render, errorText, lanes, bills, apps = () 
       <div class="leit-mem">${list.map((m) => `<div><b>${esc(m.title)}</b><small>${esc(m.text)}</small></div>`).join("")}</div><p class="leit-none" hidden>Keine Notiz gefunden.</p></div>
       <div class="leit-card"><h2>Skills und Helfer</h2><div class="leit-mem">${(data()?.skills ?? []).map((k) => `<div><b>Skill ${esc(k.name)}</b><small>${esc(k.text)} In 14 Tagen ${k.uses} Mal gebraucht.</small></div>`).join("")}${(data()?.helpers ?? []).map((k) => `<div><b>Helfer ${esc(k.name)}</b><small>${esc(k.text)}</small></div>`).join("")}</div></div>`;
   }
+  // ---------- learning packages (Christoph 22.12.2026) ----------
+  function lernenPage() {
+    const l = data()?.lernen;
+    if (!l?.items?.length) return `<p class="leit-note">Noch keine Lernpakete gemeldet.</p>`;
+    const tag = { "läuft": ["läuft", ""], entwurf: ["Entwurf", "you"], idee: ["Idee", "off"], aus: ["gestrichen", "bad"] };
+    const groups = [...new Set(l.items.map((i) => i.group))];
+    return `<section class="leit-hero"><div><h2>Lernpakete und Kurse</h2><p>${esc(l.note ?? "")}</p></div></section>
+      ${groups.map((g) => `<div class="leit-card"><h2>${esc(g)}</h2>${l.items.filter((i) => i.group === g).map((i) => `<div class="leit-rt"><b>${esc(i.price || "")}</b><div><b>${esc(i.name)}</b><p>${esc(i.stand)}</p><small>${esc([i.next && `Nächster Schritt: ${i.next}`, i.chat && `Chat: ${i.chat}`].filter(Boolean).join(" · "))}</small></div><span class="leit-tag ${tag[i.state]?.[1] ?? ""}">${esc(tag[i.state]?.[0] ?? i.state)}</span></div>`).join("")}</div>`).join("")}`;
+  }
+
   function goalPage() {
     const g = data()?.goal;
     if (!g) return `<p class="leit-card">Noch keine Daten.</p>`;
@@ -274,7 +284,7 @@ export function createLeitstand({ S, render, errorText, lanes, bills, apps = () 
     const missing = s.snap === undefined ? `<p class="leit-note">Lädt …</p>` : s.error && needs ? `<p class="leit-note hot">${esc(s.error)}</p>`
       : s.snap === null && needs ? `<p class="leit-note hot">Noch nicht eingerichtet: die Datei <code>20261220230000_leitstand.sql</code> in Supabase (QNH Core) ausführen. Danach meldet der Gaming-PC alle 5 Minuten, was die Chats machen.</p>`
         : needs && isStale(s.snap.updated_at) ? `<p class="leit-note hot">Der Gaming-PC hat sich zuletzt ${esc(relTime(s.snap.updated_at))} gemeldet. Die Stände sind so alt.</p>` : "";
-    const body = p === "infra" ? infraPage() : p === "woche" ? weekPage() : p === "routinen" ? routinesPage() : p === "gedaechtnis" ? memoryPage() : p === "ziel" ? goalPage()
+    const body = p === "infra" ? infraPage() : p === "woche" ? weekPage() : p === "routinen" ? routinesPage() : p === "gedaechtnis" ? memoryPage() : p === "lernen" ? lernenPage() : p === "ziel" ? goalPage()
       : `<div class="leit-grid"><div class="leit-map">${net()}</div>${side()}</div>${lists()}`;
     return `<div class="leit"><header class="leit-head"><h1>QNH Leitstand</h1>${tabs}<span class="leit-mu">${s.snap?.updated_at ? `Stand ${esc(relTime(s.snap.updated_at))}` : ""}</span></header>${missing}${body}${dialog()}</div>`;
   }
