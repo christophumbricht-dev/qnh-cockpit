@@ -446,13 +446,17 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       <b>${esc(it.title || "(ohne Titel)")}</b><span class="st-state">${pl ? `Schritt ${pl.n} · ` : ""}${esc(STATUS[it.status])}${it.current_version > 1 ? ` · Fassung ${it.current_version}` : ""}</span></button>`;
   }
 
+  // copy reels: link to the original on every step (Christoph 22.12.2026)
+  function borrowLink(it) {
+    const bor = parseBorrow(it.pitch);
+    if (!bor?.url || !/^https:\/\/(www\.)?instagram\.com\//.test(bor.url)) return "";
+    return `<p class="st-note st-borrow"><b>${bor.kind === "Aufbau" ? "Aufbau übernommen von" : "Thema getestet nach"}:</b> <a href="${esc(bor.url)}" target="_blank" rel="noopener">${esc(bor.title || "Original-Reel")}</a> (${esc(bor.handle ?? "")}${bor.date ? `, ${esc(bor.date)}` : ""})</p>`;
+  }
+
   // step 1: the idea as Claude proposed it
   function ideaView(it) {
     const done = it.status !== "idea";
-    const bor = parseBorrow(it.pitch);
-    const src = bor?.url && /^https:\/\/(www\.)?instagram\.com\//.test(bor.url)
-      ? `<p class="st-note"><b>${bor.kind === "Aufbau" ? "Aufbau übernommen von" : "Thema getestet nach"}:</b> <a href="${esc(bor.url)}" target="_blank" rel="noopener">${esc(bor.title || "Original-Reel")}</a> (${esc(bor.handle ?? "")}${bor.date ? `, ${esc(bor.date)}` : ""})</p>` : "";
-    return `<section class="card st-ideas"><h3>Idee</h3>${src}<p class="st-pkg-text">${esc(it.pitch || "(keine Beschreibung)")}</p>
+    return `<section class="card st-ideas"><h3>Idee</h3><p class="st-pkg-text">${esc(it.pitch || "(keine Beschreibung)")}</p>
       ${it.idea_note ? `<p class="st-note"><b>Deine Notiz:</b> ${esc(it.idea_note)}</p>` : ""}
       ${done ? `<p class="muted small">${esc(STATUS[it.status])}</p>` : `<div class="st-idea-act"><button class="btn" data-action="st-idea-ok" data-id="${esc(it.id)}">Idee ok</button>
         <button class="btn ghost" data-action="st-idea-drop" data-id="${esc(it.id)}">Andere Idee …</button></div>
@@ -476,7 +480,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     return `<div class="st-head"><button class="link" data-action="st-close">‹ Übersicht</button>${nav}${topAction(it, ms)}</div>
       <div class="st-title"><span class="muted small">${esc(CHANNEL_NAME[it.channel] ?? it.channel)} · ${esc(FORMAT_NAME[it.format] ?? it.format)} · ${esc(dm(it.day))}${ver ? ` · Fassung ${it.current_version}` : ""}</span>
         <h2>${esc(it.title || "(ohne Titel)")}</h2>
-        <span class="pill st-now st-${it.status}">${esc(STATUS[it.status])}</span></div>
+        <span class="pill st-now st-${it.status}">${esc(STATUS[it.status])}</span>${borrowLink(it)}</div>
       ${it.status !== "dropped" ? stepper(it) : ""}
       ${claudeNote(it)}
       ${(st().value?.requests ?? []).filter((q) => q.item_id === it.id).map(requestHtml).join("")}

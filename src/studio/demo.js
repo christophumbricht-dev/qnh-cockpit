@@ -23,7 +23,7 @@ const items = [
   { id: "car", channel: "downwind/instagram", format: "carousel", title: "3 Dinge, die dein Papier-Flugbuch nicht kann", slug: "2026-11-04-papier", day: addDaysIso(mon, 2), status: "review1", current_version: 1, social_post_id: null },
   { id: "sto", channel: "leesidelab/instagram", format: "story", title: "Story: drei Fotos vom Säntis", slug: "2026-11-05-story", day: addDaysIso(mon, 3), status: "review1", current_version: 1, social_post_id: null },
   // reels after other channels' hits (badges in the Ablauf, 22.12.2026)
-  { id: "cp1", channel: "leesidelab/instagram", format: "reel", title: "Guess the mountain", slug: "demo-copy-aufbau", day: addDaysIso(mon, 2), status: "draft", current_version: 1, social_post_id: null, pitch: "Konkurrenz Aufbau: @example · 26.9.2026 · Guess the mountain" },
+  { id: "cp1", channel: "leesidelab/instagram", format: "reel", title: "Guess the mountain", slug: "demo-copy-aufbau", day: addDaysIso(mon, 2), status: "draft", current_version: 1, social_post_id: null, pitch: "Konkurrenz Aufbau: @example · 26.9.2026 · Guess the mountain · https://www.instagram.com/reel/demo/" },
   { id: "cp2", channel: "leesidelab/instagram", format: "reel", title: "Pilot passed out", slug: "demo-copy-inhalt", day: addDaysIso(mon, 4), status: "review1", current_version: 1, social_post_id: null, pitch: "Konkurrenz Inhalt: @example · 1.12.2026 · Both pilots passed out" },
   // YouTube Shorts: only the two looks (Sichtung 1 = step 3 Video)
   { id: "sh1", channel: "leesidelab/youtube", format: "short", title: "What is the Bise? | Bise, part 1 #Shorts", slug: "yt-short-bise-1", day: addDaysIso(mon, 7), status: "review1", current_version: 1, social_post_id: null },

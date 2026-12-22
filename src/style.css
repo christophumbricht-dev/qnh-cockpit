@@ -1503,3 +1503,4 @@ span.pl-none { display: block; cursor: default; }
 .pl-copy-i { background: #E1F5EE; color: #085041; }
 .pl-copy i { font-style: normal; }
 @media (max-width: 700px) { .pl-copy { padding: 1px 2px; top: 1px; left: 1px; } .pl-copy i { display: none; } }
+.st-borrow { margin: 6px 0 0; flex-basis: 100%; }
