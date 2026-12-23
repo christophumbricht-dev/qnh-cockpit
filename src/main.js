@@ -60,7 +60,7 @@ const qnh = createQnh({ S, render: () => render(), toast: (t) => toast(t), error
 const store = createStore({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const social = createSocial({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, appName: (id) => appById(id)?.name ?? id,
   appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id) });
-const studio = createStudio({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, approvePost: (id, patch, mediaKey) => social.approvePost(id, patch, mediaKey),
+const studio = createStudio({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, approvePost: (id, patch, mediaKey) => social.approvePost(id, patch, mediaKey), withdrawPost: (id) => social.withdrawPost(id),
   handleFor: (channel) => { const [app, platform] = channel.split("/"); const a = S.social?.value?.accounts?.find((x) => x.app_id === app && x.platform === platform); return a?.handle || app; },
   // air time of a studio item's Social post: the order of two posts on one day in the Ablauf block
   postTime: (id) => (id && S.social?.value?.posts?.find((p) => p.id === id)?.scheduled_at) || null,

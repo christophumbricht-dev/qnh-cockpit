@@ -26,6 +26,10 @@ async function create(sb, file) {
   if (!Array.isArray(punkte) || !punkte.length || punkte.length > 20) throw new Error("Es braucht 1 bis 20 Punkte.");
   if (punkte.filter((p) => !/^#studio\/./.test(p.link ?? "") && p.info !== true).length > 5) throw new Error("Höchstens 5 Fragen (Beiträge aus dem Studio und Infos zählen nicht dazu).");
   const id = `${today()}-${slot}`;
+  // a wrong file must not hide the real briefing: the page shows the latest slot of the day, so «abend» only from the afternoon on
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  if (slot === "abend" && hour < 15) throw new Error(`slot «abend» um ${hour} Uhr: falsche Datei? Das Abendbriefing kommt erst ab 15 Uhr.`);
+  if (slot === "morgen" && hour >= 15) throw new Error(`slot «morgen» um ${hour} Uhr: falsche Datei? Das Morgenbriefing kommt vor 15 Uhr.`);
   const rows = punkte.map((p, i) => pointRow(id, i + 1, p));   // check everything before the first write
   for (const [i, p] of punkte.entries()) {
     if (!p.image) continue;

@@ -33,7 +33,7 @@ const clampRate = (r) => Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(r / RA
 const HM = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" });
 const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.` : "ohne Tag");
 
-export function createStudio({ S, render, toast, errorText, approvePost, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
+export function createStudio({ S, render, toast, errorText, approvePost, withdrawPost = async () => {}, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
   S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", weekStart: null, local: {}, urls: {}, mediaFor: null, save: null, hook: null };
   const st = () => S.studio;
   let unsubscribe = null, again = false, ownWriteAt = 0, busy = false;
@@ -513,7 +513,8 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
       case "review2": return wrap(n
         ? btn("st-again", `${pts(n)} nochmals an Claude`)
         : btn("st-approve", "✓ Freigeben: geht raus"));
-      case "approved": return wrap(`<span class="pill st-approved">✓ freigegeben${it.day ? `, ${it.day < today() ? "ging" : "geht"} am ${esc(dm(it.day))} raus` : ""}</span>`);
+      case "approved": return wrap(`<span class="pill st-approved">✓ freigegeben${it.day ? `, ${it.day < today() ? "ging" : "geht"} am ${esc(dm(it.day))} raus` : ""}</span>`
+        + (!it.day || it.day >= today() ? btn("st-withdraw", "Freigabe zurückziehen", true) : ""));
       case "idea_ok": case "draft_done": case "work": return wrap(`<span class="muted small">Claude ist dran</span>`);
       default: return "";
     }
@@ -1034,6 +1035,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
         return true;
       }
       case "st-approve": await approve(item()); return true;
+      case "st-withdraw": await withdraw(item()); return true;
       default: return false;
     }
     render();
@@ -1071,6 +1073,19 @@ export function createStudio({ S, render, toast, errorText, approvePost, handleF
     } catch (err) {
       toast(`${errorText(err)}${it.social_post_id ? " Der Beitrag selbst ist freigegeben, im Studio nochmals «Freigeben» tippen." : ""}`);
     }
+  }
+
+  // «Freigabe zurückziehen»: the post goes back to a draft (not published), the studio back to Sichtung 2,
+  // so the chat can upload a new version and Christoph approves again
+  async function withdraw(it) {
+    if (!it || it.status !== "approved") return;
+    if (!confirm("Freigabe zurückziehen? Der Beitrag geht nicht raus, bis du wieder freigibst.")) return;
+    try {
+      if (it.social_post_id) await withdrawPost(it.social_post_id);
+      await wrote(() => data.setItem(it.id, { status: "review2", approved_at: null, approved_hash: null }));
+      toast("Freigabe zurückgezogen. Der zuständige Chat kann die neue Fassung hochladen.");
+    } catch (err) { toast(errorText(err)); }
+    render();
   }
 
   // swipe through the pages inside the phone like on Instagram (finger or mouse drag); the click that

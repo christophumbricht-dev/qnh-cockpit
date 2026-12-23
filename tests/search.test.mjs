@@ -27,7 +27,7 @@ test("greeting by Swiss time and first name", () => {
   assert.equal(greeting(new Date("2026-10-14T06:00:00Z")), "Guten Morgen"); // 08:00 CEST
   assert.equal(greeting(new Date("2026-10-14T12:00:00Z")), "Guten Tag");
   assert.equal(greeting(new Date("2026-10-14T18:00:00Z")), "Guten Abend");
-  assert.equal(firstName("christoph.umbricht@gmail.com"), "Christoph");
+  assert.equal(firstName("christoph.muster@example.com"), "Christoph");
   assert.equal(firstName(""), "");
 });
 

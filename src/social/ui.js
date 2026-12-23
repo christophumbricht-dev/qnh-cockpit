@@ -402,6 +402,16 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   }
 
   // Digital Studio «Freigeben»: the same checks and confirmation as the editor's «Freigeben»
+  // the studio's «Freigabe zurückziehen»: only an approved post that has not gone out, back to a draft
+  async function withdrawPost(id) {
+    await load(true);
+    const post = posts().find((p) => p.id === id);
+    if (!post) throw new Error("Beitrag nicht gefunden.");
+    if (post.status !== "approved") throw new Error(post.status === "published" ? "Der Beitrag ist schon veröffentlicht." : "Der Beitrag ist nicht freigegeben.");
+    await data.setStatus(id, "draft");
+    await load(true);
+  }
+
   async function approvePost(id, patch = null, mediaKey = null) {
     const post = posts().find((p) => p.id === id);
     if (mediaKey && isStudioVideo(post) && post.media[0]?.path !== mediaKey) {
@@ -1463,7 +1473,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     </div>`;
   }
   const todoProgress = (t) => { const l = todoLines(t); return { done: l.filter((x) => x.done).length, total: l.length }; };
-  return { approvePost, todoChecklist, miniPhone, todoProgress, todoFirstOpen, onScroll, afterRender, todoOpen, load, view, badge, onClick, onInput, onChange, onDrop, onDragOver, setMode,
+  return { approvePost, withdrawPost, todoChecklist, miniPhone, todoProgress, todoFirstOpen, onScroll, afterRender, todoOpen, load, view, badge, onClick, onInput, onChange, onDrop, onDragOver, setMode,
     onSubmit: async (form) => (await lab.onSubmit(form)) || competitors.onSubmit(form),
     commentCount: () => inbox.count() };
 }
