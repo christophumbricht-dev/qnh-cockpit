@@ -159,7 +159,9 @@ export function usualTimes(weeks, hmOf) {
 export function weekRows(week, channel, hmOf = () => null, usual = {}) {
   const fixed = SLOT_ROWS[channel];
   // Leeside's vertical videos are all reels on Instagram
-  const kind = (i) => (fixed && i.format === "short" ? "reel" : kindOf(i));
+  // a reel at the time of the test row is a test reel, also without «Test reel» in its title (trial flag on the post, 23.12.2026)
+  const testAt = fixed?.find((r) => r.kind === "test")?.time;
+  const kind = (i) => { const k = fixed && i.format === "short" ? "reel" : kindOf(i); return k === "reel" && testAt && hmOf(i) === testAt ? "test" : k; };
   const present = new Set(week.days.flatMap((d) => d.entries.map((e) => kind(e.item))));
   const free = Object.keys(KINDS).filter((k) => present.has(k) && !fixed?.some((r) => r.kind === k)).map((k) => ({ kind: k, label: KINDS[k], time: usual[k] ?? null }));
   const rows = [...(fixed ?? []), ...free].map((r) => ({ ...r, days: week.days.map((d) => ({ date: d.date, off: d.off, entries: [] })) }));
