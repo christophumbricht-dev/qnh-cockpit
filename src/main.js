@@ -18,6 +18,7 @@ import { createLeitstand } from "./leitstand/ui.js";
 import { loadNow } from "./leitstand/data.js";
 import { workNowHtml } from "./leitstand/worknow.js";
 import { createBriefing } from "./briefing/ui.js";
+import { createShop } from "./shop/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
@@ -76,10 +77,12 @@ const studio = createStudio({ S, render: (force) => render(force), toast: (t) =>
 const scopeBadge = (id) => appBadge(id === "qnh" ? { name: "QNH", color: "#0B7285" } : appById(id) ?? { name: id, color: "#627d98" });
 const finance = createFinance({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: () => SCOPES, scopeBadge });
 const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toast(t), errorText, lanes: () => agenda(), bills: () => (financeConfigured() ? finance.badge() : 0),
-  apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : "App-Seite öffnen" })) });
+  apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : a.core ? "Projekt-Seite öffnen" : "App-Seite öffnen" })) });
 const briefing = createBriefing({ S, render: () => render(), toast: (t) => toast(t), errorText, icon: (n, c) => icon(n, c), studio });
+const shop = createShop({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const app = () => appById(S.appId);
-const live = (a) => !a.offline && api.configured(a);
+// apps with a Supabase project of their own (a `core` project keeps its data in QNH Core)
+const live = (a) => !a.offline && !a.core && api.configured(a);
 const GLOBAL_TABS = ["today", "briefing", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];
 const isAppPage = () => !GLOBAL_TABS.includes(S.tab);
 const appTabs = (a) => ["overview", ...(a.offline ? [] : a.tabs ?? []), ...(a.store ? ["store"] : []), "roadmap"];
@@ -146,6 +149,7 @@ function ensureData(force = false) {
     studio.load(force);
     briefing.load(force);
     store.load(APPS, force);
+    shop.load(force);
     if (S.tab === "leitstand") leitstand.load(force);
     if (S.tab === "today") readWorknow(force);
     if (financeConfigured()) finance.load(force);
@@ -237,7 +241,7 @@ function shell() {
   const navItem = (href, on, iconHtml, label, n, cls = "", extra = "") =>
     `<a href="${href}" class="nav-item${cls ? ` ${cls}` : ""}${on ? " on" : ""}"${on ? ' aria-current="page"' : ""}${extra}>${iconHtml}<span class="nav-label">${Array.isArray(label) ? `<span class="desk-text">${esc(label[0])}</span><span class="phone-text">${esc(label[1])}</span>` : esc(label)}</span>${n ? `<span class="badge${cls.includes("hot") ? " hot" : ""}">${n}</span>` : ""}</a>`;
   const appItems = APPS.map((a) => {
-    const n = todos(a).length;
+    const n = a.core ? shop.badge() : todos(a).length;
     return navItem(`#${a.id}`, isAppPage() && S.appId === a.id, appBadge(a), a.name, n, "desk-only", ` style="--app:${esc(a.color)}"`);
   }).join("");
   const channels = socialConfigured() ? (S.social?.value?.accounts ?? []).filter((x) => x.active !== false) : [];
@@ -253,7 +257,7 @@ function shell() {
         ${qnhReady() ? navItem("#leitstand", S.tab === "leitstand", icon("net"), "Leitstand", 0) : ""}
         ${qnhReady() ? navItem("#roadmap", S.tab === "roadmap-all", icon("tasks"), "Aufgaben", 0) : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "desk-only hot") : ""}
-        <p class="side-label">Apps</p>
+        <p class="side-label">Projekte</p>
         ${appItems}
         ${qnhReady() && socialConfigured() ? `<p class="side-label">Social</p>
           ${navItem("#social", S.tab === "social" && (!channels.length || S.social.filter === "all"), icon("chat"), [channels.length ? "Alle Kanäle" : "Social", "Social"], social.badge())}
@@ -309,7 +313,7 @@ function sheet() {
     : `<h2>Menü</h2>
       ${qnhReady() ? item('data-action="go" data-value="#briefing"', "check", "Briefing", "Punkt für Punkt durchgehen") : ""}
       ${qnhReady() ? item('data-action="go" data-value="#leitstand"', "net", "Leitstand", "Alle Chats, Woche, Routinen") : ""}
-      ${item('data-action="go" data-value="#apps"', "grid", "Apps", APPS.map((a) => a.name).join(", "))}
+      ${item('data-action="go" data-value="#apps"', "grid", "Projekte", APPS.map((a) => a.name).join(", "))}
       ${item('data-action="go" data-value="#hangar"', "folder", "Hangar", "Links und Ablage")}
       ${item('data-action="search-open"', "search", "Suchen")}
       ${item('data-action="theme"', darkNow() ? "sun" : "moon", darkNow() ? "Helles Farbschema" : "Dunkles Farbschema")}
@@ -339,10 +343,10 @@ function pageHead() {
     </header>`;
   }
   if (S.tab === "roadmap-all") {
-    return `<header class="page-head"><div class="ph-title">${icon("tasks", "ph-icon")}<div><h1>Aufgaben</h1><p class="muted">Roadmap: Ideen und nächste Schritte – für QNH und alle Apps.</p></div></div></header>`;
+    return `<header class="page-head"><div class="ph-title">${icon("tasks", "ph-icon")}<div><h1>Aufgaben</h1><p class="muted">Roadmap: Ideen und nächste Schritte – für QNH und alle Projekte.</p></div></div></header>`;
   }
   if (S.tab === "apps") {
-    return `<header class="page-head"><div class="ph-title">${icon("grid", "ph-icon")}<div><h1>Apps</h1><p class="muted">Deine Apps – Zahlen, Store und Roadmap.</p></div></div></header>`;
+    return `<header class="page-head"><div class="ph-title">${icon("grid", "ph-icon")}<div><h1>Projekte</h1><p class="muted">Deine Apps und Projekte: Zahlen, Bestellungen, Store und Roadmap.</p></div></div></header>`;
   }
   if (S.tab === "hangar") {
     return `<header class="page-head"><div class="ph-title">${icon("folder", "ph-icon")}<div><h1>Hangar</h1><p class="muted">Alle Werkzeuge und deine Ablage – ein Klick entfernt.</p></div></div></header>`;
@@ -372,7 +376,7 @@ function pageHead() {
       ${user ? `<div class="who"><span class="muted">${esc(user.email ?? "")}</span><button class="link" data-action="sign-out" data-app="${a.id}">Abmelden</button></div>` : ""}</div>
     ${`<nav class="subtabs">${tabs.map((t) => {
       const n = t === "overview" ? 0 : badge(a, t, stats);
-      return `<a href="#${a.id}${t === "overview" ? "" : `/${t}`}" class="subtab${S.tab === t ? " on" : ""}">${TAB_LABELS[t]}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
+      return `<a href="#${a.id}${t === "overview" ? "" : `/${t}`}" class="subtab${S.tab === t ? " on" : ""}">${t === "overview" && a.core ? "Bestellungen" : TAB_LABELS[t]}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
     }).join("")}</nav>`}
   </header>`;
 }
@@ -404,6 +408,7 @@ function view() {
   const a = app();
   if (S.tab === "roadmap") return qnh.roadmapView(a.id);
   if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Für dich»).</p>`;
+  if (a.core) return api.DEMO || S.users[QNH.id] ? shop.view() : `<p class="note">Für ${esc(a.name)} bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (a.offline) return `<section class="card calm-card">${icon("plane", "calm-icon")}<div><h2>${esc(a.offlineTitle ?? "Offline-App")}</h2><p class="muted">${esc(a.note)}</p></div></section>`;
   if (!api.configured(a)) return `<p class="note">Supabase-Adresse und Schlüssel fehlen in <code>.env</code>.</p>`;
   if (!S.users[a.id]) return `<section class="card">${loginForm(a)}</section>`;
@@ -431,6 +436,7 @@ function leadLine(n) {
 }
 
 function todos(a) {
+  if (a.core) return shop.todos(a);
   if (!live(a)) return [];
   if (!S.users[a.id]) return [{ app: a, tone: "info", lane: "now", label: `Bei ${a.name} anmelden`, href: `#${a.id}` }];
   const s = S.data[`${a.id}:stats`]?.value;
@@ -628,6 +634,7 @@ function appCard(a) {
   const style = ` style="--app:${esc(a.color)}"`;
   const head = `<div class="ac-head">${appBadge(a)}<div><b>${esc(a.name)}</b><span class="muted">${esc(a.tagline ?? "")}</span></div>${icon("arrow", "ac-arrow")}</div>`;
   if (a.offline) return `<a class="app-card quiet" href="#${a.id}"${style}>${head}<p class="muted small">${esc(a.note)}</p></a>`;
+  if (a.core) return `<a class="app-card${shop.cardLine() ? "" : " quiet"}" href="#${a.id}"${style}>${head}<p class="muted small">${esc(shop.cardLine() || "Bestellungen der Website")}</p></a>`;
   if (!S.users[a.id]) return `<a class="app-card quiet" href="#${a.id}"${style}>${head}<p class="muted small">Noch nicht angemeldet.</p></a>`;
   const s = S.data[`${a.id}:stats`]?.value;
   const kpi = (label, value, sub, spark) => `<div class="kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-num">${num(value)}</span>${spark}${sub ? `<span class="kpi-sub">${esc(sub)}</span>` : ""}</div>`;
@@ -666,6 +673,7 @@ function searchGroups() {
   for (const a of APPS) {
     pages.push({ label: a.name, sub: "Übersicht", href: `#${a.id}` });
     for (const t of appTabs(a).slice(1)) pages.push({ label: `${a.name} · ${TAB_LABELS[t]}`, href: `#${a.id}/${t}` });
+    if (a.core) pages.push({ label: `${a.name} · Bestellungen`, sub: "Koordinaten, Status, Druckdatei", href: `#${a.id}` });
   }
   if (socialConfigured()) {
     pages.push({ label: "Social", sub: "Beiträge", href: "#social" });
@@ -673,7 +681,7 @@ function searchGroups() {
     pages.push({ label: "Neuer Beitrag", sub: "Social", action: "go-new-post" });
   }
   if (qnhReady()) {
-    pages.push({ label: "Aufgaben", sub: "Roadmap von QNH und allen Apps", href: "#roadmap" });
+    pages.push({ label: "Aufgaben", sub: "Roadmap von QNH und allen Projekten", href: "#roadmap" });
     for (const [id, label] of leitstand.PAGES) pages.push({ label: id ? `Leitstand · ${label}` : "Leitstand", sub: "Alle Chats auf einen Blick", href: `#leitstand${id ? `/${id}` : ""}` });
     pages.push({ label: "Hangar", sub: "Links und Ablage", href: "#hangar" });
     if (financeConfigured()) pages.push({ label: "Finanzen", sub: "Kosten, Abos, Rechnungen", href: "#finanzen" });
@@ -1074,6 +1082,7 @@ root.addEventListener("submit", async (e) => {
   if (form.dataset.form.startsWith("fin-")) return finance.onSubmit(form);
   if (form.dataset.form.startsWith("st-")) return studio.onSubmit(form);
   if (form.dataset.form.startsWith("soc-")) return social.onSubmit(form);
+  if (form.dataset.form.startsWith("shop-")) return shop.onSubmit(form);
   const a = appById(form.dataset.app);
   const l = (S.login[a.id] ??= { step: "email", email: "" });
   l.busy = true;
@@ -1106,6 +1115,7 @@ root.addEventListener("input", (e) => {
     return refreshPalette();
   }
   if (finance.onInput(e)) return;
+  if (shop.onInput(e)) return;
   if (studio.onInput(e)) return;
   social.onInput(e);
 });
@@ -1172,6 +1182,7 @@ root.addEventListener("click", async (e) => {
   if (/^(rm|hg)-/.test(action)) return qnh.onClick(action, el);
   if (action.startsWith("store-")) return store.onClick(el, APPS);
   if (action.startsWith("fin-")) return finance.onClick(action, el);
+  if (action.startsWith("shop-")) return shop.onClick(action, el);
   if (action === "search-open") { S.sheet = null; return openSearch(); }
   if (action === "search-close") return closeSearch();
   if (action === "pal-go") return activate(paletteResults[Number(el.dataset.i)]);

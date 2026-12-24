@@ -46,6 +46,16 @@ export const APPS = [
     offlineTitle: "In Entwicklung",
     note: "Ziel: Muttertag 2027. Zahlen folgen, sobald die Admin-Funktionen in QNH Core stehen. Aufgaben im Tab Roadmap.",
   },
+  {
+    // Shop of the website «Zeitreise Schweiz» (02_Apps/Zeitreise-Web), Christoph 24.12.2026
+    id: "damalsheute",
+    name: "damals heute",
+    tagline: "Zeitreise Schweiz: alte Karten und Luftbilder als Druck",
+    color: "#1673BD",
+    logo: "/logos/damalsheute.svg",
+    core: true, // its data lives in QNH Core (table shop_orders, src/shop), no Supabase project of its own
+    tabs: [],
+  },
 ];
 
 // Taken out of the cockpit (Christoph 20.12.2026). Their roadmap rows stay in the database, they are only not shown.

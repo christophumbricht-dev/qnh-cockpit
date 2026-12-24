@@ -11,7 +11,7 @@ export const PAGES = [["", "Netz"], ["infra", "Infrastruktur"], ["woche", "Diese
 const C = [625, 440];
 const HUB = {
   leeside: { name: ["Leeside", "Lab"], x: 400, y: 262, c: "#0E9AB0", bg: "#DDF5F8", slots: [[400, 100], [205, 100], [110, 182], [110, 264], [110, 346]] },
-  apps: { name: ["Apps"], x: 850, y: 262, c: "#E08A00", bg: "#FFF1D6", slots: [[655, 100], [850, 100], [1045, 100], [1130, 182], [1130, 264]] },
+  apps: { name: ["Projekte"], x: 850, y: 262, c: "#E08A00", bg: "#FFF1D6", slots: [[655, 100], [850, 100], [1045, 100], [1130, 182], [1130, 264]] },
   firma: { name: ["Firma"], x: 965, y: 470, c: "#3E9B4F", bg: "#E3F5E3", slots: [[1145, 352], [1150, 426], [1150, 500], [1145, 574]] },
   memory: { name: ["Gedächtnis"], x: 285, y: 500, c: "#8257C9", bg: "#EEE6FB", slots: [[100, 446], [100, 512], [100, 578]] },
   skills: { name: ["Skills"], x: 455, y: 672, c: "#E0568A", bg: "#FDE6EF", slots: [[150, 680], [190, 762], [375, 815], [565, 815]] },
@@ -22,7 +22,7 @@ const ISL = {
   arbeiten: { name: "Arbeiten", x: 230, y: 190, cols: 2, c: "#2F6FD6", bg: "#E2ECFD" },
   daten: { name: "Daten und Speicher", x: 625, y: 180, cols: 1, c: "#0E9AB0", bg: "#DDF5F8" },
   bauen: { name: "Bauen und Ausliefern", x: 1020, y: 190, cols: 2, c: "#8257C9", bg: "#EEE6FB" },
-  apps: { name: "Deine Apps", x: 625, y: 455, cols: 3, c: "#E08A00", bg: "#FFF1D6" },
+  apps: { name: "Deine Projekte", x: 625, y: 455, cols: 3, c: "#E08A00", bg: "#FFF1D6" },
   kanaele: { name: "Kanäle", x: 230, y: 680, cols: 2, c: "#E0568A", bg: "#FDE6EF" },
   ki: { name: "KI und Stimme", x: 1020, y: 680, cols: 2, c: "#3E9B4F", bg: "#E3F5E3" },
   auto: { name: "Läuft von selbst", x: 625, y: 815, cols: 3, c: "#6B7A8F", bg: "#EEF1F4" },
