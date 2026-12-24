@@ -110,9 +110,9 @@ export function createBriefing({ S, render, toast, errorText, icon, studio }) {
       ${p.chat ? `<p class="muted small br-chat">Chat: <b>${esc(p.chat)}</b></p>` : ""}${p.open ? `<a class="btn ghost br-wide" href="${esc(p.open)}">In Claude öffnen</a>` : ""}
       ${p.verdict ? `<p class="br-said">Deine Antwort: <b>${SAID[p.verdict]}</b>${p.note ? ` · ${esc(p.note)}` : ""}</p>` : ""}
       ${p.status === "done" ? "" : `${turn || (post && p.verdict) ? "" : post ? `<div class="br-act"><button class="btn" data-action="br-answer" data-value="yes"${dis}>Weiter</button></div>` : `<div class="br-act">${p.info ? "" : `<button class="btn ghost" data-action="br-answer" data-value="no"${dis}>Nein</button>`}<button class="btn" data-action="br-answer" data-value="yes"${dis}>✓ ${esc(p.yes || "Ja")}</button></div>`}
-      <label class="br-label" for="br-note">Etwas ändern? Schreiben oder diktieren</label>
-      <textarea id="br-note" name="br-note" rows="3" maxlength="900" placeholder="Zum Beispiel: Titel kürzer, und erst am Donnerstag"></textarea>
-      <div class="br-act"><button class="btn ghost" data-action="br-later"${dis}>Später</button><button class="btn ghost" data-action="br-answer" data-value="change"${dis}>So ändern</button></div>`}
+      <label class="br-label" for="br-note">${turn ? "Nicht freigeben? Schreib oder diktiere, was nicht passt" : "Etwas ändern? Schreiben oder diktieren"}</label>
+      <textarea id="br-note" name="br-note" rows="3" maxlength="900" placeholder="${turn ? "Zum Beispiel: Ton zu leise, Schluss zu lang" : "Zum Beispiel: Titel kürzer, und erst am Donnerstag"}"></textarea>
+      <div class="br-act"><button class="btn ghost" data-action="br-later"${dis}>Später</button><button class="btn ghost" data-action="br-answer" data-value="change"${dis}>${turn ? "✕ Nicht freigeben" : "So ändern"}</button></div>`}
     </section>`;
   }
 
@@ -145,6 +145,10 @@ export function createBriefing({ S, render, toast, errorText, icon, studio }) {
     if (s.busy || !b) return;
     const p = current(b, s.chosen, s.later);
     if (action === "br-open") { s.chosen = el.dataset.id; s.draft = ""; return render(); }
+    // «Nicht freigeben» on a post needs a reason, so the chat in charge knows what to change (Christoph 24.12.2026)
+    if (action === "br-answer" && el.dataset.value === "change" && !s.draft.trim() && studioRef(p) && christophsTurn(studio.refStatus(studioRef(p)))) {
+      toast("Schreib kurz, was nicht passt."); document.getElementById("br-note")?.focus(); return;
+    }
     if (action === "br-later") {
       s.later = [...s.later.filter((x) => x !== p.id), p.id];   // to the end of the row
       const next = openPoints(b).filter((x) => x.id !== p.id).sort((x, y) => s.later.indexOf(x.id) - s.later.indexOf(y.id))[0];
