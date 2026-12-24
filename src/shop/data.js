@@ -5,7 +5,7 @@ import * as demo from "./demo.js";
 
 const sb = () => client(QNH);
 const must = (r) => { if (r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code }); return r.data; };
-const FIELDS = ["status", "note", "print_file", "customer"];
+const FIELDS = ["status", "note", "print_file", "customer", "seen_at"];
 const pick = (o) => Object.fromEntries(FIELDS.filter((k) => k in o).map((k) => [k, o[k]]));
 
 export async function loadOrders() {

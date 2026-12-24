@@ -107,6 +107,8 @@ await db.exec(read("20261013100000_social.sql"));
 await db.exec(`insert into public.qnh_admins (user_id) values ('${ADMIN}');`);
 await db.exec(read("20261224100000_shop_orders.sql"));
 await db.exec(read("20261224100000_shop_orders.sql"));   // safe to run twice
+await db.exec(read("20261224200000_shop_reserve.sql"));
+await db.exec(read("20261224200000_shop_reserve.sql"));   // safe to run twice
 
 async function as(who, sql, params) {
   const role = who === "service" ? "service_role" : who ? "authenticated" : "anon";
@@ -131,4 +133,25 @@ test("shop_orders: admins only, checks, updated_at", async () => {
   assert.equal(row.status, "paid");
   assert.ok(row.updated_at > before);
   assert.equal((await as(OTHER, "update shop_orders set status = 'shipped' returning id")).rows.length, 0);
+});
+
+test("shop_reserve: the website reserves without seeing the table, with checks and limits", async () => {
+  const spec = (id, extra = {}) => JSON.stringify({ ...SPEC, id, ...extra });
+  const call = (who, sp, email, name = "") => as(who, "select public.shop_reserve($1::jsonb, $2, $3) as id", [sp, email, name]);
+  assert.equal((await call(null, spec("DH-20261224-WEB1"), " Kunde@Example.ch ", "Anna <b>Muster</b>")).rows[0].id, "DH-20261224-WEB1");
+  const row = (await as(ADMIN, "select status, source, customer, seen_at from shop_orders where id = 'DH-20261224-WEB1'")).rows[0];
+  assert.deepEqual([row.status, row.source, row.customer, row.seen_at], ["reserved", "web", "Anna bMuster/b <kunde@example.ch>", null]);
+  await assert.rejects(as(null, "select * from shop_orders"));                       // still no reading for visitors
+  await assert.rejects(call(null, spec("DH-20261224-WEB1"), "kunde@example.ch"), /duplicate|unique/);
+  await assert.rejects(call(null, spec("DH-20261224-WEB2"), "keine-mail"), /email/);
+  await assert.rejects(call(null, spec("DH-20261224-WEB3", { bbox: [2, 48, 3, 49] }), "a@b.ch"), /spec/);
+  await assert.rejects(call(null, spec("DH-20261224-WEB4", { years: [] }), "a@b.ch"), /spec/);
+  await assert.rejects(call(null, spec("DH-20261224-WEB5", { product: "mug" }), "a@b.ch"), /spec/);
+  await assert.rejects(call(null, spec("x"), "a@b.ch"), /spec/);
+  for (let i = 0; i < 4; i++) await call(null, spec(`DH-20261224-LIM${i}`), "viel@example.ch");
+  await call(null, spec("DH-20261224-LIM4"), "viel@example.ch");
+  await assert.rejects(call(null, spec("DH-20261224-LIM5"), "viel@example.ch"), /busy/);   // 5 an hour per address
+  assert.equal((await call(null, spec("DH-20261224-OTH1"), "andere@example.ch")).rows[0].id, "DH-20261224-OTH1");
+  await as(ADMIN, "update shop_orders set seen_at = now() where id = 'DH-20261224-WEB1'");
+  assert.ok((await as(ADMIN, "select seen_at from shop_orders where id = 'DH-20261224-WEB1'")).rows[0].seen_at);
 });

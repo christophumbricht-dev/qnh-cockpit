@@ -24,7 +24,8 @@ export function createShop({ S, render, toast, errorText }) {
   }
 
   // open orders that wait for Christoph: paid ones need a print file and the order at Gelato
-  const badge = () => (st().rows ?? []).filter((r) => r.status === "paid" || r.status === "file_ready").length;
+  const fresh = (r) => r.source === "web" && !r.seen_at && r.status === "reserved";
+  const badge = () => (st().rows ?? []).filter((r) => fresh(r) || r.status === "paid" || r.status === "file_ready").length;
 
   function view() {
     const s = st();
@@ -37,7 +38,7 @@ export function createShop({ S, render, toast, errorText }) {
     const list = filterOrders(s.rows, s.filter);
     const filters = [["open", `Offen (${c.open})`], ...STATUS.filter(([id]) => c[id]).map(([id, l]) => [id, `${l} (${c[id]})`]), ["all", `Alle (${c.all})`]];
     return `<div class="tiles">
-        ${tile("Vorgemerkt", c.reserved, "Mail ist da, noch nicht bezahlt")}
+        ${tile("Vorgemerkt", c.reserved, "noch nicht bezahlt")}
         ${tile("Bezahlt", c.paid, "Druckdatei machen")}
         ${tile("Druckdatei fertig", c.file_ready, "bei Gelato bestellen")}
         ${tile("Unterwegs", c.at_printer, sum ? `${chf(sum)} bezahlt und offen` : "")}
@@ -64,7 +65,7 @@ export function createShop({ S, render, toast, errorText }) {
     const what = [productLabel(sp.product), formatLabel(sp.format), sp.product === "book" ? "" : frameLabel(sp.frame)].filter(Boolean).join(" · ");
     const next = nextStatus(r.status);
     return `<article class="item shop-order${isOpen(r.status) ? "" : " done"}">
-      <div class="meta"><b class="mono-num">${esc(r.id)}</b><span class="pill ${esc(r.status)}">${esc(statusLabel(r.status))}</span><span>${relTime(r.created_at)}</span>${r.customer ? `<span>${esc(r.customer)}</span>` : ""}</div>
+      <div class="meta"><b class="mono-num">${esc(r.id)}</b><span class="pill ${esc(r.status)}">${esc(statusLabel(r.status))}</span>${fresh(r) ? `<span class="pill paid">neu</span>` : ""}${r.source === "web" ? `<span>von der Website</span>` : ""}<span>${relTime(r.created_at)}</span>${r.customer ? `<span>${esc(r.customer)}</span>` : ""}</div>
       <p class="text"><b>${esc(what)}</b> · ${esc(yearsText(sp))} · ${esc(chf(priceOf(r)))}${sp.text ? `<br><span class="muted">Eigener Satz: «${esc(sp.text)}»</span>` : ""}</p>
       ${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ""}
       <div class="actions">
@@ -117,7 +118,12 @@ export function createShop({ S, render, toast, errorText }) {
   async function onClick(action, el) {
     const s = st(), id = el.dataset.id;
     if (action === "shop-filter") { s.filter = el.dataset.value; return render(); }
-    if (action === "shop-open") { s.open = s.open === id ? null : id; return render(); }
+    if (action === "shop-open") {
+      s.open = s.open === id ? null : id;
+      const r = s.rows.find((x) => x.id === id);
+      if (s.open && r && fresh(r)) updateOrder(id, { seen_at: new Date().toISOString() }).then((row) => { replace(row); render(); }, () => {});
+      return render();
+    }
     if (action === "shop-copy") {
       const r = s.rows.find((x) => x.id === id);
       try { await navigator.clipboard.writeText(JSON.stringify(r.spec)); toast("Bestelldaten kopiert."); } catch { toast("Kopieren ging nicht."); }
@@ -174,6 +180,7 @@ export function createShop({ S, render, toast, errorText }) {
   function todos(a) {
     const c = counts(st().rows ?? []), out = [];
     const add = (n, one, many) => { if (n > 0) out.push({ app: a, tone: "info", lane: "today", waits: true, n, label: `${n} ${n === 1 ? one : many}`, href: `#${a.id}` }); };
+    add((st().rows ?? []).filter(fresh).length, "neue Vormerkung von der Website", "neue Vormerkungen von der Website");
     add(c.paid, "Bestellung bezahlt: Druckdatei machen", "Bestellungen bezahlt: Druckdatei machen");
     add(c.file_ready, "Druckdatei fertig: bei Gelato bestellen", "Druckdateien fertig: bei Gelato bestellen");
     return out;
