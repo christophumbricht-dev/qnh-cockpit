@@ -14,9 +14,9 @@
 // YouTube-Ablauf (src/studio/pipeline.js: Idee → Entwurf → Video → Feinschliff → bereit):
 //   npm run studio -- idee <kanal> <YYYY-MM-DD> "Titel" "Worum es geht" [--format …] [--ok]   step 1 (--ok: Christoph already confirmed)
 //   npm run studio -- ideen                                     waiting / accepted (make the draft) / dropped (propose another)
-//   npm run studio -- idee <kanal> pool "Titel" "Worum"         an idea for the pool (no day yet, from 3.1.2027)
-//   npm run studio -- pool [--kanal …]                         the idea pool
-//   npm run studio -- einplanen <id|slug> <YYYY-MM-DD> [--ok] [--zusaetzlich]   a pool idea gets its day (Sunday choice)
+//   npm run studio -- idee <kanal> pool "Titel" "Worum"         an idea for the pool (no day; Christoph okays it for the pool)
+//   npm run studio -- pool [--kanal …]                         the okayed pool
+//   npm run studio -- einplanen <id|slug> <YYYY-MM-DD> [--zusaetzlich]   Claude puts a pool idea on a day, no second Ok
 //   npm run studio -- entwurf <studio/<slug>>                  step 2: entwurf.json → draft video (Windows voice) → upload
 //   npm run studio -- anfrage <slug|-> --titel "Vertonen: …" --saetze 12 --credits 1200 [--text datei.txt] [--art voice|other]
 //                                                               ask Christoph in the cockpit (every ElevenLabs voicing!)
@@ -430,7 +430,7 @@ async function idea(sb, a) {
   if (a.ok) row.status = "idea_ok";
   const saved = must(await sb.from("studio_items").insert(row).select().single());
   console.log(saved.day ? `✓ Idee «${saved.title}» für ${day} (${channel}) ${a.ok ? "ist bestätigt, Claude macht den Entwurf" : "wartet auf Christophs Ok"}. Studio: ${saved.slug}`
-    : `✓ Idee «${saved.title}» liegt im Ideenpool (${channel}). Studio: ${saved.slug}`);
+    : `✓ Idee «${saved.title}» für den Ideenpool (${channel}) wartet auf Christophs Ok. Studio: ${saved.slug}`);
 }
 
 async function pool(sb, a) {
@@ -447,8 +447,8 @@ async function plan(sb, a) {
   const item = items.find((i) => i.id === ref || i.slug === ref);
   const taken = planCheck(item, day, items);
   if (taken.length && !a.zusaetzlich) throw new CliError(`Am ${day} gibt es auf ${item.channel} schon: ${taken.map((i) => `«${i.title}»`).join(", ")}. Mit --zusaetzlich trotzdem einplanen.`);
-  must(await sb.from("studio_items").update({ day, status: a.ok ? "idea_ok" : "idea" }).eq("id", item.id));
-  console.log(`✓ «${item.title}» ist für ${day} eingeplant und ${a.ok ? "bestätigt, Claude macht den Entwurf" : "wartet auf Christophs Ok"}. Platzhalter im Cockpit-Kalender nicht vergessen (npm run social -- platzhalter …).`);
+  must(await sb.from("studio_items").update({ day }).eq("id", item.id));
+  console.log(`✓ «${item.title}» ist für ${day} eingeplant, Claude macht den Entwurf. Platzhalter im Cockpit-Kalender nicht vergessen (npm run social -- platzhalter …).`);
 }
 
 async function ideas(sb) {
@@ -591,7 +591,7 @@ async function panel(sb, a) {
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
   const cmds = { status, markers, resolve: (sb, a) => judge(sb, a, "resolve"), reject: (sb, a) => judge(sb, a, "reject"), upload, idee: idea, ideen: ideas, pool, einplanen: plan, entwurf: draft, r2: (sb, a) => r2Clean(sb, { storniert: !!a.storniert, tun: !!a.do, liste: true }), "r2-reels": reelsToR2, uebernehmen: adopt, anfrage: ask, anfragen: requests, "anfrage-erledigt": requestDone, auftraege: instructions, auftrag: instruction, panel };
-  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum|pool> \"Titel\" \"Worum\" | ideen | pool [--kanal …] | einplanen <id|slug> <datum> [--ok] | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen | panel <id|slug> --thema … --hook … --ende … --teilen …");
+  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum|pool> \"Titel\" \"Worum\" | ideen | pool [--kanal …] | einplanen <id|slug> <datum> | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen | panel <id|slug> --thema … --hook … --ende … --teilen …");
   try {
     await cmds[cmd](await signedIn(), args(rest, ["json", "zusaetzlich", "dry", "alle", "ok", "storniert", "do"]));
   } catch (err) {

@@ -223,7 +223,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // a new idea (step 1) → studio_items row
 export function ideaRow({ channel, day, title, pitch, format = String(channel ?? "").endsWith("/youtube") ? "video_long" : "reel", slug = null }) {
   if (!/^[a-z0-9-]{2,30}\/(instagram|youtube|facebook)$/.test(channel ?? "")) throw new CliError("Kanal wie leesidelab/youtube angeben.");
-  // «pool» (Christoph 25.12.2026, from 3.1.2027): an idea without a day; on Sunday the week after next is filled from the pool
+  // «pool» (Christoph 25.12.2026, from 3.1.2027): an idea without a day. Christoph okays it once for the pool
+  // («ideen für in den pool gebe ich auch frei»); Claude then plans it into a week himself, no second Ok («nur die reels selber»)
   const pool = day === "pool" || day === null;
   if (!pool && !DAY.test(day ?? "")) throw new CliError("Datum als YYYY-MM-DD angeben, oder «pool» für den Ideenpool.");
   if (!String(title ?? "").trim()) throw new CliError("Titel fehlt.");
@@ -235,19 +236,20 @@ export function ideaRow({ channel, day, title, pitch, format = String(channel ??
 export function ideasOverview(items) {
   const live = items.filter((i) => i.status !== "dropped");
   return {
-    waiting: items.filter((i) => i.status === "idea" && i.day),   // pool ideas (no day) wait for the Sunday choice, not for an Ok
+    waiting: items.filter((i) => i.status === "idea"),   // with a day, or for the pool
     pool: poolOf(items),
-    accepted: items.filter((i) => i.status === "idea_ok"),
+    accepted: items.filter((i) => i.status === "idea_ok" && i.day),   // pool ideas get a draft only once they have a day
     replace: items.filter((i) => i.status === "dropped" && !live.some((x) => x.channel === i.channel && x.day === i.day)),
   };
 }
-// the idea pool: ideas without a day, oldest first (they have waited longest)
-export const poolOf = (items, channel = null) => items.filter((i) => i.status === "idea" && !i.day && (!channel || i.channel === channel))
+// the idea pool: ideas Christoph okayed without a day, oldest first (they have waited longest)
+export const poolOf = (items, channel = null) => items.filter((i) => i.status === "idea_ok" && !i.day && (!channel || i.channel === channel))
   .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
 // a pool idea gets its day: same check as a new idea (one reel per slot unless --zusaetzlich)
 export function planCheck(item, day, items) {
   if (!item) throw new CliError("Diese Idee gibt es nicht.");
   if (item.day) throw new CliError(`«${item.title}» ist schon für ${item.day} eingeplant.`);
+  if (item.status !== "idea_ok") throw new CliError(`«${item.title}» hat noch kein Ok von Christoph für den Pool.`);
   if (!DAY.test(day ?? "")) throw new CliError("Datum als YYYY-MM-DD angeben.");
   return items.filter((i) => i.id !== item.id && i.channel === item.channel && i.day === day && i.format === item.format && i.status !== "dropped");
 }

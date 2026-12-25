@@ -111,12 +111,12 @@ Fehlt `--mittel`, rechnet das Cockpit den Mittelwert. Die Note liegt in `meta.pa
 
 ## Ideenpool (ab 3.1.2027)
 
-Christoph 25.12.2026: «ideenpool einrichten ab 3.1». Ideen ohne Datum liegen im Pool und warten nicht auf ein Ok. Am Sonntag schlägt Claude daraus die übernächste Woche vor (nach der neuen Grafikkarte später nur noch die nächste Woche), Christoph sagt im Studio «Idee ok» oder tauscht.
+Christoph 25.12.2026: «ideenpool einrichten ab 3.1» und «nimm automatisch ideen aus dem pool, ich muss die idee dann nicht mehr freigeben für die wochentage, nur die reels selber. ideen für in den pool gebe ich auch frei». Eine neue Idee ohne Datum wartet einmal auf Christophs «Idee ok» und liegt dann im Pool (Status idea_ok, ohne Tag). Claude plant Pool-Ideen selbst in die Wochen ein, ohne zweites Ok, und macht dann den Entwurf. Christoph gibt danach nur noch die Reels frei.
 
 ```
 npm run studio -- idee leesidelab/instagram pool "Titel" "Worum, und was man speichert" --format reel
 npm run studio -- pool [--kanal leesidelab/instagram]
-npm run studio -- einplanen <id|slug> 2027-01-18 [--ok] [--zusaetzlich]
+npm run studio -- einplanen <id|slug> 2027-01-18 [--zusaetzlich]
 ```
 
 Nach `einplanen` den Platzhalter im Cockpit-Kalender anlegen (`npm run social -- platzhalter …`). Der Pool steht im Cockpit unter Strategie → Planung.

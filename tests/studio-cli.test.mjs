@@ -312,22 +312,25 @@ test("versionFromPost carries the hooks B/C for the studio; markers on a hook sa
   assert.equal("variant" in file.markers[1], false);
 });
 
-test("idea pool: «pool» means no day, it waits for the Sunday choice, and gets a free day later", () => {
+test("idea pool: «pool» means no day; Christoph okays it once, Claude plans it without a second Ok", () => {
   const r = ideaRow({ channel: "leesidelab/instagram", day: "pool", title: "Ridge turn rule", pitch: "180° straight at the ridge" });
   assert.equal(r.day, null);
   assert.equal(r.slug.startsWith("pool-"), true);
   const items = [
-    { id: "p1", channel: "leesidelab/instagram", format: "reel", status: "idea", day: null, title: "B", created_at: "2026-12-26" },
-    { id: "p2", channel: "leesidelab/instagram", format: "reel", status: "idea", day: null, title: "A", created_at: "2026-12-25" },
+    { id: "p1", channel: "leesidelab/instagram", format: "reel", status: "idea_ok", day: null, title: "B", created_at: "2026-12-26" },
+    { id: "p2", channel: "leesidelab/instagram", format: "reel", status: "idea_ok", day: null, title: "A", created_at: "2026-12-25" },
+    { id: "w1", channel: "leesidelab/instagram", format: "reel", status: "idea", day: null, title: "new, waits" },
     { id: "d1", channel: "leesidelab/instagram", format: "reel", status: "idea", day: "2027-01-18", title: "C" },
-    { id: "x1", channel: "downwind/instagram", format: "reel", status: "idea", day: null, title: "D" },
+    { id: "x1", channel: "downwind/instagram", format: "reel", status: "idea_ok", day: null, title: "D" },
   ];
   assert.deepEqual(poolOf(items, "leesidelab/instagram").map((i) => i.id), ["p2", "p1"]);
   const o = ideasOverview(items);
-  assert.deepEqual(o.waiting.map((i) => i.id), ["d1"]);
+  assert.deepEqual(o.waiting.map((i) => i.id), ["w1", "d1"]);
+  assert.deepEqual(o.accepted, []);
   assert.equal(o.pool.length, 3);
   assert.deepEqual(planCheck(items[0], "2027-01-18", items).map((i) => i.id), ["d1"]);
   assert.deepEqual(planCheck(items[0], "2027-01-19", items), []);
-  assert.throws(() => planCheck(items[2], "2027-01-19", items), /schon/);
+  assert.throws(() => planCheck(items[3], "2027-01-19", items), /schon/);
+  assert.throws(() => planCheck(items[2], "2027-01-19", items), /kein Ok/);
   assert.throws(() => planCheck(items[0], "18.1.", items), /YYYY/);
 });

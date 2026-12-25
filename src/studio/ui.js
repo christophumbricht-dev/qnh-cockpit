@@ -167,9 +167,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
   }
   // Christoph's turn: an idea to confirm, a draft or a version to look at
   const waiting = () => items().filter((i) => christophsTurn(i.status));
-  // ideas with a day wait for Christoph's Ok; ideas without a day are the pool (filled into a week on Sunday, from 3.1.2027)
-  const ideas = () => items().filter((i) => i.status === "idea" && i.day).sort((a, b) => String(a.day).localeCompare(String(b.day)));
-  const pool = () => items().filter((i) => i.status === "idea" && !i.day && (st().filter === "all" || i.channel === st().filter))
+  // ideas wait for Christoph's Ok, with a day or for the pool; the pool is what he okayed without a day (from 3.1.2027:
+  // Claude plans pool ideas into the weeks himself, Christoph approves only the reels, 25.12.2026)
+  const ideas = () => items().filter((i) => i.status === "idea").sort((a, b) => String(a.day ?? "9999").localeCompare(String(b.day ?? "9999")));
+  const pool = () => items().filter((i) => i.status === "idea_ok" && !i.day && (st().filter === "all" || i.channel === st().filter))
     .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
 
   // the marker as it sits on the current version (remapped through its scene when it was set on an older one)
@@ -342,7 +343,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     const list = ideas();
     if (!list.length) return "";
     return `<section class="card st-ideas"><h3>Ideen (${list.length}): dein Ok</h3>${list.map((i) => `<div class="st-idea">
-        <div><span class="muted small">${esc(CHANNEL_NAME[i.channel] ?? i.channel)} · ${esc(FORMAT_NAME[i.format] ?? i.format)} · ${esc(dm(i.day))}${i.day ? ` · Ok bis ${esc(dm(deadline(i.day, 1)))}` : ""}</span>
+        <div><span class="muted small">${esc(CHANNEL_NAME[i.channel] ?? i.channel)} · ${esc(FORMAT_NAME[i.format] ?? i.format)} · ${i.day ? `${esc(dm(i.day))} · Ok bis ${esc(dm(deadline(i.day, 1)))}` : "für den Ideenpool"}</span>
           <b>${esc(i.title)}</b>${i.pitch ? `<p class="st-pkg-text">${esc(i.pitch)}</p>` : ""}</div>
         <div class="st-idea-act"><button class="btn" data-action="st-idea-ok" data-id="${esc(i.id)}">Idee ok</button>
           <button class="btn ghost" data-action="st-idea-drop" data-id="${esc(i.id)}">Andere Idee …</button></div></div>`).join("")}</section>`;
@@ -351,10 +352,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
   function poolHtml() {
     const list = pool();
     return `<section class="card st-ideas"><h3>Ideenpool (${list.length})</h3>
-      <p class="muted small">Ideen ohne Datum. Am Sonntag schlägt Claude daraus die übernächste Woche vor, du sagst Ok oder tauschst.</p>
+      <p class="muted small">Ideen mit deinem Ok, noch ohne Tag. Claude plant sie selbst in die Wochen ein, du gibst danach nur noch die Reels frei.</p>
       ${list.length ? list.map((i) => `<div class="st-idea"><div><span class="muted small">${esc(CHANNEL_NAME[i.channel] ?? i.channel)} · ${esc(FORMAT_NAME[i.format] ?? i.format)}</span>
         <b>${esc(i.title)}</b>${i.pitch ? `<p class="st-pkg-text">${esc(i.pitch)}</p>` : ""}</div>
-        <div class="st-idea-act"><button class="btn ghost" data-action="st-idea-drop" data-id="${esc(i.id)}">Streichen …</button></div></div>`).join("") : `<p class="muted small">Noch leer. Der Pool füllt sich ab 28.12.</p>`}</section>`;
+        <div class="st-idea-act"><button class="btn ghost" data-action="st-idea-drop" data-id="${esc(i.id)}">Streichen …</button></div></div>`).join("") : `<p class="muted small">Noch leer. Neue Ideen erscheinen oben unter «Ideen: dein Ok».</p>`}</section>`;
   }
   const itemForPost = (postId) => items().find((i) => i.social_post_id === postId) ?? null;
   // pictures instead of a video: carousels, single pictures and stories made of photos (source.pages)
@@ -528,7 +529,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       ${it.idea_note ? `<p class="st-note"><b>Deine Notiz:</b> ${esc(it.idea_note)}</p>` : ""}
       ${done ? `<p class="muted small">${esc(STATUS[it.status])}</p>` : `<div class="st-idea-act"><button class="btn" data-action="st-idea-ok" data-id="${esc(it.id)}">Idee ok</button>
         <button class="btn ghost" data-action="st-idea-drop" data-id="${esc(it.id)}">Andere Idee …</button></div>
-        <p class="muted small">Bei «Idee ok» macht Claude einen einfachen Entwurf mit Gratis-Stimme.${it.day ? ` Ok bis ${esc(dm(deadline(it.day, 1)))}.` : ""}</p>`}</section>`;
+        <p class="muted small">${it.day ? `Bei «Idee ok» macht Claude einen einfachen Entwurf mit Gratis-Stimme. Ok bis ${esc(dm(deadline(it.day, 1)))}.` : "Bei «Idee ok» kommt die Idee in den Pool, Claude plant sie selbst ein."}</p>`}</section>`;
   }
 
   function itemView(it) {
@@ -1079,7 +1080,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
         const ok = action === "st-idea-ok";
         const note = ok ? "" : prompt("Was passt nicht? Claude schlägt dann eine andere Idee vor. (leer lassen geht auch)");
         if (note === null) return true;
-        try { await wrote(() => data.judgeIdea(it, ok, note.trim())); toast(ok ? "Idee ok. Claude macht den Entwurf." : "Verworfen. Claude schlägt eine andere Idee vor."); if (S.tab === "briefing") nextInRound(); } catch (err) { toast(errorText(err)); }
+        try { await wrote(() => data.judgeIdea(it, ok, note.trim())); toast(ok ? (it.day ? "Idee ok. Claude macht den Entwurf." : "Idee ok. Sie liegt jetzt im Pool.") : "Verworfen. Claude schlägt eine andere Idee vor."); if (S.tab === "briefing") nextInRound(); } catch (err) { toast(errorText(err)); }
         return true;
       }
       case "st-req":
