@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { briefingTime, buildAgenda, dueLabel, isoWeek, laneForDate, needsYou, urgentDraft, urgentOnly } from "../src/today.js";
+import { briefingTime, buildAgenda, isoWeek, laneForDate, urgentDraft, urgentOnly } from "../src/today.js";
 import { financeDue, financeLane } from "../src/finance/calc.js";
 
 test("lanes from due dates", () => {
@@ -10,8 +10,6 @@ test("lanes from due dates", () => {
   assert.equal(laneForDate("2026-10-22", "2026-10-20", { todayDays: 2 }), "today");
   assert.equal(laneForDate("2026-10-28", "2026-10-20"), null);
   assert.equal(laneForDate(null, "2026-10-20"), null);
-  assert.equal(dueLabel("2026-10-18", "2026-10-20"), "seit 2 Tagen überfällig");
-  assert.equal(dueLabel("2026-10-21", "2026-10-20"), "morgen");
 });
 
 test("agenda: three lanes, alerts first, then by date; each item once", () => {
@@ -26,7 +24,7 @@ test("agenda: three lanes, alerts first, then by date; each item once", () => {
   ]);
   assert.deepEqual(lanes.today.map((i) => i.key), ["b", "c", "a"]);
   assert.deepEqual(lanes.now.map((i) => i.title), ["Überfällig"]);
-  assert.equal(needsYou(lanes), 4);
+  assert.equal(lanes.now.length + lanes.today.length, 4);
 });
 
 test("finance on «Heute»: a renewal reminder is for today once it has started – and counts in the header", () => {
@@ -44,7 +42,7 @@ test("finance on «Heute»: a renewal reminder is for today once it has started 
   const lanes = Object.fromEntries(financeDue(costs, bills, today).map((d) => [d.row.id, financeLane(d, today)]));
   assert.deepEqual(lanes, { apple: "today", ins: "week", late: "now", soon: "today", week: "week", later: null });
   const agenda = buildAgenda(Object.entries(lanes).map(([key, lane]) => ({ key, lane, title: key })));
-  assert.equal(needsYou(agenda), 3); // late + soon + the Apple reminder
+  assert.equal(agenda.now.length + agenda.today.length, 3); // late + soon + the Apple reminder
 });
 
 test("calendar week (ISO, as on Swiss calendars)", () => {

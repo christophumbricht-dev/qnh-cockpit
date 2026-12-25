@@ -63,10 +63,6 @@ export async function setCommentStatus(id, status) {
   if (DEMO) return demo.commentPatch(id, { status });
   must(await sb().from("social_comments").update({ status }).eq("id", id), "comment");
 }
-export async function saveDraft(id, draft) {
-  if (DEMO) return demo.commentPatch(id, { draft });
-  must(await sb().from("social_comments").update({ draft }).eq("id", id), "comment");
-}
 
 // social-publish ops; a German error message from the function becomes the Error's text
 async function op(body) {
@@ -377,10 +373,6 @@ export async function loadChannelDays(id) {
 export async function setLessonStatus(id, status) {
   if (DEMO) return;
   must(await sb().from("reel_lessons").update({ status, updated_at: new Date().toISOString() }).eq("id", id), "lesson");
-}
-export async function addLesson(lesson) {
-  if (DEMO) return;
-  must(await sb().from("reel_lessons").insert(lesson), "lesson");
 }
 // watched for several channels of ours: only this one stops, the numbers stay
 export async function removeCompetitor(c, key = null) {

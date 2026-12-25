@@ -8,9 +8,6 @@ export const SAMPLE_MIN = 5;              // the heartbeat measures every 5 minu
 export const ONLINE_MIN = 15;             // no sample for longer than this → «aus»
 export const EXAMPLE_PRICE = 0.3;         // CHF/kWh, only shown as an example until the real price is entered
 
-// same rule as the view machine_hours
-export const isBusy = (s) => (s.jobs?.length ?? 0) > 0 || (s.cpu ?? 0) >= 40 || (s.gpu ?? 0) >= 30;
-
 // estimated draw from the wall in watts for one sample or one hour average
 export function watts(m, { cpu, gpu, gpu_watts: gw }) {
   const gpuPart = gw != null ? gw : ((gpu ?? 0) / 100) * m.gpu_w;

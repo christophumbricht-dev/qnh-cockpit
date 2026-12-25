@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chf, hourEnergy, isBusy, lastDays, status, summarize, watts } from "../src/finance/machines.js";
+import { chf, hourEnergy, lastDays, status, summarize, watts } from "../src/finance/machines.js";
 import { parseNvidia, parseTasklist, sample, uploadDue } from "../scripts/machine-lib.mjs";
 
 const gaming = { id: "gaming", idle_w: 45, cpu_w: 65, gpu_w: 145 };
@@ -55,13 +55,6 @@ test("status: on when the newest sample is at most 15 minutes old", () => {
 test("lastDays fills missing days with zeros, oldest first", () => {
   const out = lastDays([{ day: "2026-10-24", on: 5, busy: 2, kwh: 1 }], 3, "2026-10-25");
   assert.deepEqual(out.map((d) => [d.day, d.busy]), [["2026-10-23", 0], ["2026-10-24", 2], ["2026-10-25", 0]]);
-});
-
-test("isBusy: heavy program or real load", () => {
-  assert.equal(isBusy({ cpu: 5, gpu: 1, jobs: [] }), false);
-  assert.equal(isBusy({ cpu: 5, gpu: 1, jobs: ["blender"] }), true);
-  assert.equal(isBusy({ cpu: 45, gpu: 0, jobs: [] }), true);
-  assert.equal(isBusy({ cpu: 5, gpu: 35, jobs: [] }), true);
 });
 
 test("parseTasklist keeps only heavy programs, once each", () => {

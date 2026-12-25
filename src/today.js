@@ -27,16 +27,6 @@ export function isoWeek(iso) {
   return 1 + Math.round((d - jan4) / 864e5 / 7 - 0.5 + ((jan4.getUTCDay() + 6) % 7) / 7);
 }
 
-export function dueLabel(date, today) {
-  if (!date) return "";
-  const d = daysBetween(today, date);
-  if (d < -1) return `seit ${-d} Tagen überfällig`;
-  if (d === -1) return "seit gestern überfällig";
-  if (d === 0) return "heute";
-  if (d === 1) return "morgen";
-  return new Date(`${date}T12:00:00`).toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "numeric" });
-}
-
 // lanes in order; inside a lane: alerts first, then by date, then by title; duplicates (same key) once
 export function buildAgenda(items) {
   const lanes = Object.fromEntries(LANES.map(([k]) => [k, []]));
@@ -63,6 +53,3 @@ export const urgentDraft = (day, today, studioStatus = null) => day === today &&
 
 // the briefing card is big around the two briefings (05 to 09 and 19 to 23), a quiet line the rest of the day
 export const briefingTime = (hour) => (hour >= 5 && hour < 9) || (hour >= 19 && hour < 23);
-
-// how many things need Christoph today (now + today; «Diese Woche» is a look ahead)
-export const needsYou = (lanes) => lanes.now.length + lanes.today.length;
