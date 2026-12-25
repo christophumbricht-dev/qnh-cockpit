@@ -14,6 +14,9 @@
 // YouTube-Ablauf (src/studio/pipeline.js: Idee → Entwurf → Video → Feinschliff → bereit):
 //   npm run studio -- idee <kanal> <YYYY-MM-DD> "Titel" "Worum es geht" [--format …] [--ok]   step 1 (--ok: Christoph already confirmed)
 //   npm run studio -- ideen                                     waiting / accepted (make the draft) / dropped (propose another)
+//   npm run studio -- idee <kanal> pool "Titel" "Worum"         an idea for the pool (no day yet, from 3.1.2027)
+//   npm run studio -- pool [--kanal …]                         the idea pool
+//   npm run studio -- einplanen <id|slug> <YYYY-MM-DD> [--ok] [--zusaetzlich]   a pool idea gets its day (Sunday choice)
 //   npm run studio -- entwurf <studio/<slug>>                  step 2: entwurf.json → draft video (Windows voice) → upload
 //   npm run studio -- anfrage <slug|-> --titel "Vertonen: …" --saetze 12 --credits 1200 [--text datei.txt] [--art voice|other]
 //                                                               ask Christoph in the cockpit (every ElevenLabs voicing!)
@@ -42,7 +45,7 @@ import { formatZurich, isPlaceholder } from "../src/social/validate.js";
 import { replacedPlaceholders } from "./social-lib.mjs";
 import { addDaysIso, mondayOf } from "../src/social/weekplan.js";
 import { r2Plan, r2Removed, reelKey, reelMoves, reelToR2, sameFile } from "./studio-lib.mjs";
-import { CliError, panelMeta, approvalCarriesOver, adoptStatus, ideaRow, ideasOverview, pickIdea, placeholderText, requestRow, checkMeta, checkScenes, itemFromPost, markerLine, rejectPatch, resolvePatch, reviewFile, sha256, slugOf,
+import { CliError, panelMeta, approvalCarriesOver, adoptStatus, ideaRow, ideasOverview, planCheck, poolOf, pickIdea, placeholderText, requestRow, checkMeta, checkScenes, itemFromPost, markerLine, rejectPatch, resolvePatch, reviewFile, sha256, slugOf,
   statusAfterNewVersion, summary, versionFromPost, workMarkers, youtubeDraftRow } from "./studio-lib.mjs";
 
 const PAKETE = join(ROOT, "pakete");
@@ -426,7 +429,26 @@ async function idea(sb, a) {
   // --ok: Christoph confirmed the idea himself (in a chat): it goes straight to «Idee ok», Claude makes the draft
   if (a.ok) row.status = "idea_ok";
   const saved = must(await sb.from("studio_items").insert(row).select().single());
-  console.log(`✓ Idee «${saved.title}» für ${day} (${channel}) ${a.ok ? "ist bestätigt, Claude macht den Entwurf" : "wartet auf Christophs Ok"}. Studio: ${saved.slug}`);
+  console.log(saved.day ? `✓ Idee «${saved.title}» für ${day} (${channel}) ${a.ok ? "ist bestätigt, Claude macht den Entwurf" : "wartet auf Christophs Ok"}. Studio: ${saved.slug}`
+    : `✓ Idee «${saved.title}» liegt im Ideenpool (${channel}). Studio: ${saved.slug}`);
+}
+
+async function pool(sb, a) {
+  const { items } = await loadAll(sb);
+  const list = poolOf(items, a.kanal ?? null);
+  console.log(`Ideenpool (${list.length}):`);
+  list.forEach((i) => console.log(`  ${i.channel.padEnd(20)} ${String(i.format).padEnd(9)} ${i.title}  (${i.slug})`));
+  if (!list.length) console.log("  leer: mit  npm run studio -- idee <kanal> pool \"Titel\" \"Worum\"  füllen");
+}
+
+async function plan(sb, a) {
+  const [ref, day] = a._;
+  const { items } = await loadAll(sb);
+  const item = items.find((i) => i.id === ref || i.slug === ref);
+  const taken = planCheck(item, day, items);
+  if (taken.length && !a.zusaetzlich) throw new CliError(`Am ${day} gibt es auf ${item.channel} schon: ${taken.map((i) => `«${i.title}»`).join(", ")}. Mit --zusaetzlich trotzdem einplanen.`);
+  must(await sb.from("studio_items").update({ day, status: a.ok ? "idea_ok" : "idea" }).eq("id", item.id));
+  console.log(`✓ «${item.title}» ist für ${day} eingeplant und ${a.ok ? "bestätigt, Claude macht den Entwurf" : "wartet auf Christophs Ok"}. Platzhalter im Cockpit-Kalender nicht vergessen (npm run social -- platzhalter …).`);
 }
 
 async function ideas(sb) {
@@ -443,6 +465,8 @@ Ok, Entwurf machen (${o.accepted.length}):  npm run studio -- entwurf <ordner>`)
   console.log(`
 Verworfen, neue Idee vorschlagen (${o.replace.length}):  npm run studio -- idee …`);
   o.replace.forEach((i) => console.log(line(i)));
+  console.log(`
+Im Ideenpool (${o.pool.length}):  npm run studio -- pool`);
 }
 
 async function draft(sb, a) {
@@ -566,8 +590,8 @@ async function panel(sb, a) {
 
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
-  const cmds = { status, markers, resolve: (sb, a) => judge(sb, a, "resolve"), reject: (sb, a) => judge(sb, a, "reject"), upload, idee: idea, ideen: ideas, entwurf: draft, r2: (sb, a) => r2Clean(sb, { storniert: !!a.storniert, tun: !!a.do, liste: true }), "r2-reels": reelsToR2, uebernehmen: adopt, anfrage: ask, anfragen: requests, "anfrage-erledigt": requestDone, auftraege: instructions, auftrag: instruction, panel };
-  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum> \"Titel\" \"Worum\" | ideen | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen | panel <id|slug> --thema … --hook … --ende … --teilen …");
+  const cmds = { status, markers, resolve: (sb, a) => judge(sb, a, "resolve"), reject: (sb, a) => judge(sb, a, "reject"), upload, idee: idea, ideen: ideas, pool, einplanen: plan, entwurf: draft, r2: (sb, a) => r2Clean(sb, { storniert: !!a.storniert, tun: !!a.do, liste: true }), "r2-reels": reelsToR2, uebernehmen: adopt, anfrage: ask, anfragen: requests, "anfrage-erledigt": requestDone, auftraege: instructions, auftrag: instruction, panel };
+  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum|pool> \"Titel\" \"Worum\" | ideen | pool [--kanal …] | einplanen <id|slug> <datum> [--ok] | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen | panel <id|slug> --thema … --hook … --ende … --teilen …");
   try {
     await cmds[cmd](await signedIn(), args(rest, ["json", "zusaetzlich", "dry", "alle", "ok", "storniert", "do"]));
   } catch (err) {

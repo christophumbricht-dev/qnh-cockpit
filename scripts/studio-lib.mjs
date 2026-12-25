@@ -223,20 +223,33 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // a new idea (step 1) → studio_items row
 export function ideaRow({ channel, day, title, pitch, format = String(channel ?? "").endsWith("/youtube") ? "video_long" : "reel", slug = null }) {
   if (!/^[a-z0-9-]{2,30}\/(instagram|youtube|facebook)$/.test(channel ?? "")) throw new CliError("Kanal wie leesidelab/youtube angeben.");
-  if (!DAY.test(day ?? "")) throw new CliError("Datum als YYYY-MM-DD angeben.");
+  // «pool» (Christoph 25.12.2026, from 3.1.2027): an idea without a day; on Sunday the week after next is filled from the pool
+  const pool = day === "pool" || day === null;
+  if (!pool && !DAY.test(day ?? "")) throw new CliError("Datum als YYYY-MM-DD angeben, oder «pool» für den Ideenpool.");
   if (!String(title ?? "").trim()) throw new CliError("Titel fehlt.");
   if (!String(pitch ?? "").trim()) throw new CliError("Bitte in ein, zwei Sätzen sagen, worum es geht.");
   if (!["short", "video_long", "reel", "carousel", "image", "story"].includes(format)) throw new CliError("--format short, video_long, reel, carousel, image oder story.");
-  return { channel, format, title: String(title).trim().slice(0, 200), pitch: String(pitch).trim().slice(0, 2000), day, status: "idea", slug: slugOf(slug ?? `${day}-${title}`) };
+  return { channel, format, title: String(title).trim().slice(0, 200), pitch: String(pitch).trim().slice(0, 2000), day: pool ? null : day, status: "idea", slug: slugOf(slug ?? (pool ? `pool-${title}` : `${day}-${title}`)) };
 }
 // what the chats do next with ideas: waiting on Christoph, accepted (make the draft), dropped without a replacement yet
 export function ideasOverview(items) {
   const live = items.filter((i) => i.status !== "dropped");
   return {
-    waiting: items.filter((i) => i.status === "idea"),
+    waiting: items.filter((i) => i.status === "idea" && i.day),   // pool ideas (no day) wait for the Sunday choice, not for an Ok
+    pool: poolOf(items),
     accepted: items.filter((i) => i.status === "idea_ok"),
     replace: items.filter((i) => i.status === "dropped" && !live.some((x) => x.channel === i.channel && x.day === i.day)),
   };
+}
+// the idea pool: ideas without a day, oldest first (they have waited longest)
+export const poolOf = (items, channel = null) => items.filter((i) => i.status === "idea" && !i.day && (!channel || i.channel === channel))
+  .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+// a pool idea gets its day: same check as a new idea (one reel per slot unless --zusaetzlich)
+export function planCheck(item, day, items) {
+  if (!item) throw new CliError("Diese Idee gibt es nicht.");
+  if (item.day) throw new CliError(`«${item.title}» ist schon für ${item.day} eingeplant.`);
+  if (!DAY.test(day ?? "")) throw new CliError("Datum als YYYY-MM-DD angeben.");
+  return items.filter((i) => i.id !== item.id && i.channel === item.channel && i.day === day && i.format === item.format && i.status !== "dropped");
 }
 // draft: scene times from the spoken lengths (a short breath between sentences; the picture keeps moving)
 export function draftScenes(scenes, durations, gap = 0.4) {

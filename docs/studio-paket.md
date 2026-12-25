@@ -108,3 +108,15 @@ npm.cmd run studio -- panel <id | slug> --thema 7,7 --hook 8 --ende 8 --teilen 7
 ```
 
 Fehlt `--mittel`, rechnet das Cockpit den Mittelwert. Die Note liegt in `meta.panel` der aktuellen Fassung; ältere Fassungen zählen weiter, wenn die neue keine hat. Ab 6 Reels rechnet die Karte den Zusammenhang (Rangkorrelation) und markiert Ausreisser.
+
+## Ideenpool (ab 3.1.2027)
+
+Christoph 25.12.2026: «ideenpool einrichten ab 3.1». Ideen ohne Datum liegen im Pool und warten nicht auf ein Ok. Am Sonntag schlägt Claude daraus die übernächste Woche vor (nach der neuen Grafikkarte später nur noch die nächste Woche), Christoph sagt im Studio «Idee ok» oder tauscht.
+
+```
+npm run studio -- idee leesidelab/instagram pool "Titel" "Worum, und was man speichert" --format reel
+npm run studio -- pool [--kanal leesidelab/instagram]
+npm run studio -- einplanen <id|slug> 2027-01-18 [--ok] [--zusaetzlich]
+```
+
+Nach `einplanen` den Platzhalter im Cockpit-Kalender anlegen (`npm run social -- platzhalter …`). Der Pool steht im Cockpit unter Strategie → Planung.

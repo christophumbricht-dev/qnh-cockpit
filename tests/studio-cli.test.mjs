@@ -88,7 +88,7 @@ test("a studio approval carries over only for exactly the approved content", () 
   assert.equal(approvalCarriesOver({ ...item, approved_hash: "old" }, version, draft), false);
 });
 
-import { checkDraft, draftScenes, ideaRow, ideasOverview, wrap } from "../scripts/studio-lib.mjs";
+import { checkDraft, draftScenes, ideaRow, ideasOverview, planCheck, poolOf, wrap } from "../scripts/studio-lib.mjs";
 
 test("ideaRow checks channel, day, title and pitch", () => {
   const r = ideaRow({ channel: "leesidelab/youtube", day: "2026-11-20", title: "Nebel im Mittelland", pitch: "Hochnebel" });
@@ -310,4 +310,24 @@ test("versionFromPost carries the hooks B/C for the studio; markers on a hook sa
   const file = reviewFile({ id: "i", current_version: 1 }, [m, { ...m, id: "m2", variant: null }]);
   assert.equal(file.markers[0].variant, "B");
   assert.equal("variant" in file.markers[1], false);
+});
+
+test("idea pool: «pool» means no day, it waits for the Sunday choice, and gets a free day later", () => {
+  const r = ideaRow({ channel: "leesidelab/instagram", day: "pool", title: "Ridge turn rule", pitch: "180° straight at the ridge" });
+  assert.equal(r.day, null);
+  assert.equal(r.slug.startsWith("pool-"), true);
+  const items = [
+    { id: "p1", channel: "leesidelab/instagram", format: "reel", status: "idea", day: null, title: "B", created_at: "2026-12-26" },
+    { id: "p2", channel: "leesidelab/instagram", format: "reel", status: "idea", day: null, title: "A", created_at: "2026-12-25" },
+    { id: "d1", channel: "leesidelab/instagram", format: "reel", status: "idea", day: "2027-01-18", title: "C" },
+    { id: "x1", channel: "downwind/instagram", format: "reel", status: "idea", day: null, title: "D" },
+  ];
+  assert.deepEqual(poolOf(items, "leesidelab/instagram").map((i) => i.id), ["p2", "p1"]);
+  const o = ideasOverview(items);
+  assert.deepEqual(o.waiting.map((i) => i.id), ["d1"]);
+  assert.equal(o.pool.length, 3);
+  assert.deepEqual(planCheck(items[0], "2027-01-18", items).map((i) => i.id), ["d1"]);
+  assert.deepEqual(planCheck(items[0], "2027-01-19", items), []);
+  assert.throws(() => planCheck(items[2], "2027-01-19", items), /schon/);
+  assert.throws(() => planCheck(items[0], "18.1.", items), /YYYY/);
 });

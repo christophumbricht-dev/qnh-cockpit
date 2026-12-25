@@ -167,7 +167,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
   }
   // Christoph's turn: an idea to confirm, a draft or a version to look at
   const waiting = () => items().filter((i) => christophsTurn(i.status));
-  const ideas = () => items().filter((i) => i.status === "idea").sort((a, b) => String(a.day).localeCompare(String(b.day)));
+  // ideas with a day wait for Christoph's Ok; ideas without a day are the pool (filled into a week on Sunday, from 3.1.2027)
+  const ideas = () => items().filter((i) => i.status === "idea" && i.day).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+  const pool = () => items().filter((i) => i.status === "idea" && !i.day && (st().filter === "all" || i.channel === st().filter))
+    .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
 
   // the marker as it sits on the current version (remapped through its scene when it was set on an older one)
   function placed(m, ver) {
@@ -344,6 +347,15 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
         <div class="st-idea-act"><button class="btn" data-action="st-idea-ok" data-id="${esc(i.id)}">Idee ok</button>
           <button class="btn ghost" data-action="st-idea-drop" data-id="${esc(i.id)}">Andere Idee …</button></div></div>`).join("")}</section>`;
   }
+  // the idea pool (read only): on Sunday Claude proposes the week after next from it, Christoph says Ok in «Ideen: dein Ok»
+  function poolHtml() {
+    const list = pool();
+    return `<section class="card st-ideas"><h3>Ideenpool (${list.length})</h3>
+      <p class="muted small">Ideen ohne Datum. Am Sonntag schlägt Claude daraus die übernächste Woche vor, du sagst Ok oder tauschst.</p>
+      ${list.length ? list.map((i) => `<div class="st-idea"><div><span class="muted small">${esc(CHANNEL_NAME[i.channel] ?? i.channel)} · ${esc(FORMAT_NAME[i.format] ?? i.format)}</span>
+        <b>${esc(i.title)}</b>${i.pitch ? `<p class="st-pkg-text">${esc(i.pitch)}</p>` : ""}</div>
+        <div class="st-idea-act"><button class="btn ghost" data-action="st-idea-drop" data-id="${esc(i.id)}">Streichen …</button></div></div>`).join("") : `<p class="muted small">Noch leer. Der Pool füllt sich ab 28.12.</p>`}</section>`;
+  }
   const itemForPost = (postId) => items().find((i) => i.social_post_id === postId) ?? null;
   // pictures instead of a video: carousels, single pictures and stories made of photos (source.pages)
   const pagesOf = (it) => isPages(it.format) || !!current(it)?.source?.pages;
@@ -474,7 +486,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     const s = st();
     if (!s.value) return notReady();
     return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
-      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${flowHtml()}`;
+      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() + poolHtml() : ""}${flowHtml()}`;
   }
   const prognoseView = () => (st().value ? prognoseHtml() || `<p class="muted">Die Prognose gibt es für Leeside Instagram.</p>` : notReady());
 
