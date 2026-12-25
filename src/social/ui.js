@@ -93,7 +93,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   const badge = () => posts().filter((p) => p.status === "failed").length + inbox.count();
 
   // ---------- list ----------
-  // «Strategie & Intelligence» (Christoph 25.12.2026, «umbauen»): Social plans and measures (Planung, Prognose,
+  // «Strategie & Intelligence» (Christoph 25.12.2026, «umbauen»): Social plans and measures (Planung = ideas and Fliessband, Prognose,
   // Statistik, Reel-Labor); the post list and the comments are in the studio, where Christoph approves (postsView,
   // commentsView). planView / prognoseView come from the studio (src/studio/ui.js).
   function view() {

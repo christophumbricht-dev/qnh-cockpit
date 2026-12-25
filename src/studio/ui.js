@@ -35,7 +35,7 @@ const HM = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "
 const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.` : "ohne Tag");
 
 export function createStudio({ S, render, toast, errorText, approvePost, withdrawPost = async () => {}, handleFor = (c) => c.split("/")[0], openDay = () => {}, postTime = () => null }) {
-  S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", weekStart: null, local: {}, urls: {}, mediaFor: null, save: null, hook: null };
+  S.studio = { value: undefined, loading: false, error: null, itemId: null, round: null, page: 0, form: null, filter: "all", local: {}, urls: {}, mediaFor: null, save: null, hook: null };
   const st = () => S.studio;
   let unsubscribe = null, again = false, ownWriteAt = 0, busy = false;
   // realtime from elsewhere: one reload per 2 s, none while the page is hidden (egress 19.12.2026)
@@ -474,37 +474,24 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     const s = st();
     if (!s.value) return notReady();
     return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
-      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${flowHtml()}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}`;
+      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${flowHtml()}`;
   }
   const prognoseView = () => (st().value ? prognoseHtml() || `<p class="muted">Die Prognose gibt es für Leeside Instagram.</p>` : notReady());
 
+  // «Sichten» (Christoph 25.12.2026): what waits for his look, then the Ablauf block; the full week lists are gone
+  // («das schaue ich nie an»), the Ablauf moved here from Strategie → Planung («die freigabe hier bitte ins studio»)
   function overview() {
     const s = st();
-    const monday = s.weekStart ?? mondayOf(today());
     const channels = [...new Set([...WEEKPLAN.map((c) => `${c.app_id}/${c.platform}`), ...items().map((i) => i.channel)])];
     const shown = channels.filter((c) => s.filter === "all" || c === s.filter);
-    const chips = [["all", "Alle Kanäle"], ...channels.map((c) => [c, CHANNEL_NAME[c] ?? c])]
-      .map(([v, l]) => `<button class="chip${s.filter === v ? " on" : ""}" data-action="st-filter" data-value="${esc(v)}">${esc(l)}</button>`).join("");
-    const weeks = [0, 1, 2, 3].map((w) => addDaysIso(monday, 7 * w));
-    const week = (mon) => {
-      const end = addDaysIso(mon, 6);
-      const inWeek = items().filter((i) => i.day && i.day >= mon && i.day <= end && shown.includes(i.channel) && i.status !== "dropped");
-      const toSee = inWeek.filter((i) => LOOKING.includes(i.status));
-      const rows = shown.map((c) => {
-        const list = inWeek.filter((i) => i.channel === c).sort((a, b) => a.day.localeCompare(b.day));
-        return `<div class="st-row"><span class="st-ch">${esc(CHANNEL_NAME[c] ?? c)}</span><div class="st-cards">${list.length ? list.map(card).join("") : `<span class="muted small">nichts im Studio</span>`}</div></div>`;
-      }).join("");
-      return `<section class="card st-week"><div class="st-week-head"><b>Woche ${esc(dm(mon))} bis ${esc(dm(end))}</b>
-          ${toSee.length ? `<button class="btn" data-action="st-round" data-value="${esc(mon)}">Woche ansehen (${toSee.length})</button>` : `<span class="muted small">nichts zu sichten</span>`}</div>${rows}</section>`;
-    };
-    const noDay = items().filter((i) => !i.day && shown.includes(i.channel));
-    return `<div class="toolbar"><div class="chips">${chips}</div>
-        <div class="row-right"><button class="btn ghost" data-action="st-week" data-value="-7" aria-label="Woche zurück">‹</button><button class="btn ghost" data-action="st-week" data-value="7" aria-label="Woche vor">›</button>${s.weekStart ? `<button class="link" data-action="st-week" data-value="0">Diese Woche</button>` : ""}</div></div>
-      <p class="muted small">Jeder Beitrag höchstens zweimal: Sichtung 1 mit Markern, Sichtung 2 mit Claudes Antworten und Freigabe. Lange YouTube-Videos und alles auf Instagram haben davor Idee und Entwurf.</p>
+    const toSee = roundOrder(items().filter((i) => LOOKING.includes(i.status) && shown.includes(i.channel)));
+    return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
       ${(() => { const r2 = index.r2; const fl = r2Flag(r2.bytes); return r2.files ? `<p class="small ${fl?.level === "cost" ? "error" : fl ? "warn-text" : "muted"}">Cloudflare R2: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis (${r2.files} Dateien)${fl?.level === "cost" ? `, kostet etwa ${fl.usd.toFixed(2)} pro Monat` : ""}.</p>` : ""; })()}
       ${requestsHtml()}
-      ${weeks.map(week).join("")}
-      ${noDay.length ? `<section class="card st-week"><b>Ohne Tag</b><div class="st-cards">${noDay.map(card).join("")}</div></section>` : ""}`;
+      <section class="card st-week"><div class="st-week-head"><b>Zu sichten</b>
+          ${toSee.length ? `<button class="btn" data-action="st-round" data-value="all">Alle ansehen (${toSee.length})</button>` : `<span class="muted small">nichts zu sichten</span>`}</div>
+        ${toSee.length ? `<div class="st-cards">${toSee.map(card).join("")}</div>` : ""}</section>
+      ${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}`;
   }
 
   function card(it) {
@@ -993,12 +980,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     const id = el.dataset.id;
     switch (action) {
       case "st-filter": s.filter = el.dataset.value; break;
-      case "st-week": { const n = Number(el.dataset.value); s.weekStart = n === 0 ? null : addDaysIso(s.weekStart ?? mondayOf(today()), n); break; }
       case "st-open": openItem(id); return true;
       case "st-close": s.itemId = null; s.round = null; s.hook = null; video.pause(); location.hash = "#studio"; return true;
       case "st-round": {
-        const mon = el.dataset.value, end = addDaysIso(mon, 6);
-        const list = roundOrder(items().filter((i) => i.day >= mon && i.day <= end && LOOKING.includes(i.status) && (s.filter === "all" || i.channel === s.filter)));
+        const list = roundOrder(items().filter((i) => LOOKING.includes(i.status) && (s.filter === "all" || i.channel === s.filter)));
         if (list.length) openItem(list[0].id, { ids: list.map((i) => i.id), idx: 0 });
         return true;
       }

@@ -181,7 +181,8 @@ function route() {
     if (second === "kommentare") { location.replace("#studio/kommentare"); return; }
     // old links: «Bei anderen» and «Konkurrenz» live in the Reel-Labor now, «Themen» is gone (20.12.2026)
     else if (["reel-labor", "bei-anderen", "konkurrenz"].includes(second)) social.setMode("lab");
-    else if (["planung", "wochenplan"].includes(second)) social.setMode("plan");   // the Ablauf is the Planung of Social now
+    else if (second === "planung") social.setMode("plan");
+    else if (second === "wochenplan") { location.replace("#studio"); return; }   // the Ablauf block is in the studio («Sichten»)
     else if (second === "prognose") social.setMode("prognose");
     else if (second === "statistik") social.setMode("stats");
     // a channel from the sidebar: its numbers (the post list is in the studio), else all
@@ -371,10 +372,10 @@ function pageHead() {
   if (S.tab === "studio") {
     const open = social.commentCount();
     const tabs = STUDIO_MODES.map(([m, label]) => `<a href="#studio${m === "sichten" ? "" : `/${m}`}" class="subtab${S.studioMode === m ? " on" : ""}">${label}${m === "kommentare" && open ? `<span class="badge">${open}</span>` : ""}</a>`).join("");
-    return `<header class="page-head"><div class="ph-title">${icon("play", "ph-icon")}<div><h1>Digital Studio</h1><p class="muted">Ansehen, freigeben, Kommentare beantworten.</p></div></div><nav class="subtabs">${tabs}</nav></header>`;
+    return `<header class="page-head"><div class="ph-title">${icon("play", "ph-icon")}<div><h1>Digital Studio</h1><p class="muted">Sichten und freigeben, Beiträge, Kommentare.</p></div></div><nav class="subtabs">${tabs}</nav></header>`;
   }
   if (S.tab === "social") {
-    return `<header class="page-head"><div class="ph-title">${icon("chat", "ph-icon")}<div><h1>Strategie &amp; Intelligence</h1><p class="muted">Planen, messen, besser werden: Ideen, Ablauf, Prognose, Statistik und was bei anderen läuft.</p></div></div></header>`;
+    return `<header class="page-head"><div class="ph-title">${icon("chat", "ph-icon")}<div><h1>Strategie &amp; Intelligence</h1><p class="muted">Planen, messen, besser werden: Ideen, Fliessband, Prognose, Statistik und was bei anderen läuft.</p></div></div></header>`;
   }
   const a = app();
   const stats = S.data[`${a.id}:stats`]?.value;
