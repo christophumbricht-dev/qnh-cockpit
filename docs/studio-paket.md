@@ -98,3 +98,13 @@ Danach neu rendern und importieren oder hochladen: die neue Fassung geht in Sich
 
 Bringt ein Reel-Paket `variants` mit (Format in `docs/social-paket.md`), zeigt das Studio im iPhone zuerst A ganz. Nach oben wischen (oder «▲ Hook B» tippen, am Laptop Pfeil ↓) zeigt nur den neuen Anfang von B (`hook_seconds`, in Schlaufe), dann C; nach unten wischen (▼, Pfeil ↑) geht zurück. Marker auf B oder C tragen `variant: "B"` oder `"C"` (Spalte `studio_markers.variant`), die Zeit zählt ab dem Anfang des Hook-Videos; `npm run studio -- markers` zeigt sie als «Hook B · 1.2 s». Ohne die Migration `20261214100000_social_hook_variants.sql` steht «[Hook B]» vorne im Markertext. Es gibt einen Status pro Reel, ein Freigeben gilt für A, B und C.
 
+
+## Panel-Note für «Prognose gegen Wirklichkeit» (seit 25.12.2026)
+
+Im Studio zeigt die Karte «Prognose gegen Wirklichkeit» jedes Leeside-Reel als Punkt: die Panel-Note gegen den Anteil, der nach 3 s noch schaut (7 Tage nach dem Senden). Die Note trägt die Produktions-Session nach dem Skript-Panel ein, sobald das Reel im Studio ist:
+
+```
+npm.cmd run studio -- panel <id | slug> --thema 7,7 --hook 8 --ende 8 --teilen 7,7 --runde R6
+```
+
+Fehlt `--mittel`, rechnet das Cockpit den Mittelwert. Die Note liegt in `meta.panel` der aktuellen Fassung; ältere Fassungen zählen weiter, wenn die neue keine hat. Ab 6 Reels rechnet die Karte den Zusammenhang (Rangkorrelation) und markiert Ausreisser.

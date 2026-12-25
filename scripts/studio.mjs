@@ -42,7 +42,7 @@ import { formatZurich, isPlaceholder } from "../src/social/validate.js";
 import { replacedPlaceholders } from "./social-lib.mjs";
 import { addDaysIso, mondayOf } from "../src/social/weekplan.js";
 import { r2Plan, r2Removed, reelKey, reelMoves, reelToR2, sameFile } from "./studio-lib.mjs";
-import { CliError, approvalCarriesOver, adoptStatus, ideaRow, ideasOverview, pickIdea, placeholderText, requestRow, checkMeta, checkScenes, itemFromPost, markerLine, rejectPatch, resolvePatch, reviewFile, sha256, slugOf,
+import { CliError, panelMeta, approvalCarriesOver, adoptStatus, ideaRow, ideasOverview, pickIdea, placeholderText, requestRow, checkMeta, checkScenes, itemFromPost, markerLine, rejectPatch, resolvePatch, reviewFile, sha256, slugOf,
   statusAfterNewVersion, summary, versionFromPost, workMarkers, youtubeDraftRow } from "./studio-lib.mjs";
 
 const PAKETE = join(ROOT, "pakete");
@@ -549,10 +549,25 @@ ${made.length} Einträge würden übernommen (Probelauf, nichts geschrieben).`);
 ✓ ${made.length} Einträge ins Studio übernommen (${from} bis ${to}).`);
 }
 
+// the panel note of a reel for «Prognose gegen Wirklichkeit» in the studio (src/studio/panel.js)
+async function panel(sb, a) {
+  const ref = a._[0];
+  if (!ref) throw new CliError("Welcher Beitrag? npm run studio -- panel <id | slug> --thema 7,7 --hook 8 --ende 8 --teilen 7,7 [--runde R6]");
+  const note = panelMeta(a);
+  const { items } = await loadAll(sb);
+  const item = findItem(items, ref);
+  if (!item) throw new CliError(`Kein Studio-Beitrag zu «${ref}».`);
+  const v = (await sb.from("studio_versions").select("id, meta").eq("item_id", item.id).eq("version", item.current_version).maybeSingle()).data;
+  if (!v) throw new CliError(`«${item.title}» hat noch keine Fassung im Studio.`);
+  const { error } = await sb.from("studio_versions").update({ meta: { ...(v.meta ?? {}), panel: note } }).eq("id", v.id);
+  if (error) throw new CliError(error.message);
+  console.log(`✓ Panel-Note ${String(note.mittel).replace(".", ",")} bei «${item.title}» (Fassung ${item.current_version}).`);
+}
+
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
-  const cmds = { status, markers, resolve: (sb, a) => judge(sb, a, "resolve"), reject: (sb, a) => judge(sb, a, "reject"), upload, idee: idea, ideen: ideas, entwurf: draft, r2: (sb, a) => r2Clean(sb, { storniert: !!a.storniert, tun: !!a.do, liste: true }), "r2-reels": reelsToR2, uebernehmen: adopt, anfrage: ask, anfragen: requests, "anfrage-erledigt": requestDone, auftraege: instructions, auftrag: instruction };
-  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum> \"Titel\" \"Worum\" | ideen | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen");
+  const cmds = { status, markers, resolve: (sb, a) => judge(sb, a, "resolve"), reject: (sb, a) => judge(sb, a, "reject"), upload, idee: idea, ideen: ideas, entwurf: draft, r2: (sb, a) => r2Clean(sb, { storniert: !!a.storniert, tun: !!a.do, liste: true }), "r2-reels": reelsToR2, uebernehmen: adopt, anfrage: ask, anfragen: requests, "anfrage-erledigt": requestDone, auftraege: instructions, auftrag: instruction, panel };
+  if (!cmds[cmd]) fail("Befehle: status [--kanal …] | markers <id|slug|ordner> [--json] | resolve <marker-id> \"…\" [--regel all|channel|post \"Regel\"] | reject <marker-id> \"…\" | upload <ordner> [--kanal …] [--tag …] | idee <kanal> <datum> \"Titel\" \"Worum\" | ideen | entwurf <ordner> | anfrage <slug|-> --titel … --saetze … --credits … | anfragen | anfrage-erledigt <id> | uebernehmen | panel <id|slug> --thema … --hook … --ende … --teilen …");
   try {
     await cmds[cmd](await signedIn(), args(rest, ["json", "zusaetzlich", "dry", "alle", "ok", "storniert", "do"]));
   } catch (err) {

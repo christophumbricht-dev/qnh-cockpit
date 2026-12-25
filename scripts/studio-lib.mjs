@@ -359,3 +359,21 @@ export function r2Removed(v, when) {
   const thumbnails = (v.meta?.thumbnails ?? []).map((t) => (t?.key ? { ...t, bytes: 0, removed: true } : t));
   return { source: { kind: "removed", key: v.source.key, removed_at: when }, meta: { ...v.meta, thumbnails } };
 }
+
+// Content-Panel (src/studio/panel.js): the panel note of a reel, stored in meta.panel of its current version.
+// Every note between 1 and 10 (comma or point), «mittel» optional (else the mean of the given notes), «runde» a short label
+export function panelMeta(a = {}) {
+  const num = (k) => {
+    if (a[k] == null || a[k] === true) return undefined;
+    const x = Number(String(a[k]).replace(",", "."));
+    if (!(x >= 1 && x <= 10)) throw new CliError(`--${k} ist eine Note von 1 bis 10.`);
+    return Math.round(x * 10) / 10;
+  };
+  const out = {};
+  for (const k of ["thema", "hook", "ende", "teilen", "mittel"]) { const x = num(k); if (x !== undefined) out[k] = x; }
+  const parts = ["thema", "hook", "ende", "teilen"].filter((k) => k in out);
+  if (!parts.length && !("mittel" in out)) throw new CliError("Mindestens eine Note: --thema, --hook, --ende, --teilen oder --mittel.");
+  if (!("mittel" in out)) out.mittel = Math.round((parts.reduce((s, k) => s + out[k], 0) / parts.length) * 10) / 10;
+  if (a.runde != null && a.runde !== true) out.runde = String(a.runde).trim().slice(0, 20);
+  return out;
+}

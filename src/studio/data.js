@@ -48,7 +48,25 @@ export async function loadStudio() {
   const versions = [], markers = [];
   const items = rows.map(({ studio_versions: v = [], studio_markers: m = [], ...item }) => { versions.push(...v.map(lightVersion)); markers.push(...m); return item; });
   markers.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  return { items, versions, markers, ...runs, channels };
+  const panelStats = await loadPanelStats(items, versions);
+  return { items, versions, markers, ...runs, channels, panelStats };
+}
+
+// Prognose gegen Wirklichkeit (panel.js): the Instagram numbers of the posts whose current version has a panel note.
+// Two small requests (posts → media id, the latest stats row per media); a failure only leaves the chart empty.
+// → Map social_post_id → { skip, views }
+async function loadPanelStats(items, versions) {
+  try {
+    const noted = new Set(versions.filter((v) => v.meta?.panel).map((v) => v.item_id));
+    const postIds = items.filter((i) => noted.has(i.id) && i.social_post_id).map((i) => i.social_post_id);
+    if (!postIds.length) return new Map();
+    const posts = must(await sb().from("social_posts").select("id, remote_media_id").in("id", postIds).not("remote_media_id", "is", null));
+    if (!posts.length) return new Map();
+    const rows = must(await sb().from("social_media_stats").select("media_id, day, views:metrics->views, skip:metrics->reels_skip_rate").in("media_id", posts.map((p) => p.remote_media_id)).order("day", { ascending: false }).limit(2000));
+    const latest = new Map();
+    for (const r of rows) if (r.skip != null && !latest.has(r.media_id)) latest.set(r.media_id, { skip: Number(r.skip), views: r.views == null ? null : Number(r.views) });
+    return new Map(posts.filter((p) => latest.has(p.remote_media_id)).map((p) => [p.id, latest.get(p.remote_media_id)]));
+  } catch { return new Map(); }
 }
 
 // the head of each channel in the Ablauf block (Christoph 22.12.2026, «Nummer 2 mit Logo»): handle and latest followers.

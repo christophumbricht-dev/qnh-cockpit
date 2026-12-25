@@ -10,6 +10,7 @@ import { canShareFiles, downloadFiles, fetchFile, fileName, sizeText } from "./s
 import { CATEGORIES, MARKER_STATUS, splitFollowUps, R2_FREE_BYTES, SCOPES, STATUS, TARGETS, anchor, arrowStep, chosenPatch, fmtGB, fmtTime, isPages, keyAction, markersFor, openCount, r2Flag, r2Usage, remap, roundOrder, sceneAt, sceneJump, sortMarkers } from "./logic.js";
 import { WEEKPLAN, WEEK_DAYS, addDaysIso, mondayOf } from "../social/weekplan.js";
 import { parseBorrow } from "../social/lab.js";
+import { FLOW_CHANNELS, FLOW_DAYS, MIN_POINTS, STATIONS, fliessband, prognose, prognosePoints } from "./panel.js";
 import { BLOCK_ROWS, DEADLINE_DAYS, LOOKING, PIPELINE_CHANNELS, STEPS, cellColor, christophsTurn, deadline, inPipeline, isLate, isTestReel, phaseOf, pipelineBlock, usualTimes, weekRows, weekSummary } from "./pipeline.js";
 
 const CHANNEL_NAME = { "leesidelab/instagram": "Leeside · Instagram", "leesidelab/youtube": "Zeitkacheln · YouTube", "downwind/instagram": "Downwind · Instagram", "wolkenhof/youtube": "Wolkenhof · YouTube", "airspaceunfolded/youtube": "Airspace Unfolded · YouTube" };
@@ -205,6 +206,58 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       ? { key: "studio-r2", urgent: true, lane: "now", tone: "alert", title: `Cloudflare R2 kostet jetzt etwa ${flag.usd.toFixed(2)} pro Monat`, sub: `${fmtGB(r2.bytes)} gespeichert, gratis sind ${fmtGB(R2_FREE_BYTES)}. Alte Fassungen löschen?`, where: "Studio", href: "#studio" }
       : { key: "studio-r2", lane: "today", tone: "info", title: `Cloudflare R2 fast voll: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis`, sub: "Darüber kostet es etwas. Alte Fassungen löschen?", where: "Studio", href: "#studio" });
     return out;
+  }
+
+  // ---------- Content-Panel (Christoph 25.12.2026, «ja mach 1 und 3»): Fliessband and Prognose ----------
+  const STATION_WORD = { ok: "fertig", now: "dran", warn: "Nacharbeit", bad: "im Verzug", wait: "kommt noch" };
+  function flowHtml() {
+    if (!st().value) return "";
+    const f = st().filter;
+    const channels = FLOW_CHANNELS.filter((c) => f === "all" || c === f);
+    if (!channels.length) return "";
+    const t = today();
+    const fb = fliessband(items(), t, { channels });
+    const dot = (s, n) => `<span class="pf-dot pf-${s}" title="${esc(STATIONS[n])}: ${esc(STATION_WORD[s])}" aria-label="${esc(STATIONS[n])}: ${esc(STATION_WORD[s])}"></span>`;
+    const row = ({ item: i, stations, label }) => {
+      const time = postTime(i.social_post_id);
+      const when = `${WEEK_DAYS[(new Date(`${i.day}T12:00:00Z`).getUTCDay() + 6) % 7]} ${dm(i.day)}${time ? ` ${HM.format(new Date(time))}` : ""}`;
+      const ch = channels.length > 1 ? `${(CHANNEL_HEAD[i.channel]?.name ?? i.channel)} · ` : "";
+      return `<button class="pf-row" data-action="st-open" data-id="${esc(i.id)}"><span class="pf-name"><b>${esc(i.title || "(ohne Titel)")}</b><small>${esc(ch)}${esc(when)} · ${esc(label)}</small></span>${stations.map(dot).join("")}</button>`;
+    };
+    return `<section class="card pf-block"><div class="blk-head"><b>Fliessband: die nächsten ${FLOW_DAYS} Tage</b></div>
+      <div class="pf-sum"><div><small>Läuft</small><b>${fb.running}</b></div><div><small>Hängt</small><b class="${fb.late ? "pf-red" : ""}">${fb.late}</b></div><div><small>Bereit</small><b class="pf-green">${fb.ready}</b></div></div>
+      ${fb.rows.length ? `<div class="pf-head"><span>Beitrag</span>${STATIONS.map((s) => `<span>${esc(s === "Prüfung" ? "Prüf." : s)}</span>`).join("")}</div>${fb.rows.map(row).join("")}`
+        : `<p class="muted small">Alles in den nächsten ${FLOW_DAYS} Tagen ist freigegeben.</p>`}
+      ${fb.more ? `<p class="muted small">und ${fb.more} weitere</p>` : ""}
+      <p class="pf-legend small"><span class="pf-dot pf-ok"></span> fertig <span class="pf-dot pf-now"></span> dran <span class="pf-dot pf-warn"></span> Nacharbeit <span class="pf-dot pf-bad"></span> im Verzug</p></section>`;
+  }
+  function prognoseHtml() {
+    if (!st().value) return "";
+    const f = st().filter;
+    if (f !== "all" && f !== "leesidelab/instagram") return "";
+    const stats = st().value.panelStats ?? new Map();
+    const res = prognose(prognosePoints(items(), (i) => [current(i), ...[...versionsOf(i)].reverse()].find((v) => v?.meta?.panel)?.meta, stats, today()));
+    const head = `<div class="blk-head"><b>Prognose gegen Wirklichkeit</b></div><p class="muted small">Leeside Reels: Panel-Note gegen den Anteil, der nach 3 s noch schaut (Zahlen 7 Tage nach dem Senden).</p>`;
+    if (!res.n) return `<section class="card pf-block">${head}<p class="muted small">Noch kein Reel mit Panel-Note und Zahlen nach 7 Tagen. Die ersten Punkte kommen etwa ab 8.1.</p></section>`;
+    const W = 340, H = 240, L = 36, R = 10, T = 14, B = 34;
+    const xs = res.points.map((p) => p.note), ys = res.points.map((p) => p.hold);
+    const x0 = Math.floor(Math.min(...xs) - 0.3), x1 = Math.ceil(Math.max(...xs) + 0.3);
+    const y0 = Math.max(0, Math.floor((Math.min(...ys) - 5) / 10) * 10), y1 = Math.min(100, Math.ceil((Math.max(...ys) + 5) / 10) * 10);
+    const X = (v) => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0 || 1)) * (H - T - B);
+    const yt = []; for (let v = y0; v <= y1; v += y1 - y0 > 40 ? 20 : 10) yt.push(v);
+    const xt = []; for (let v = x0; v <= x1; v++) xt.push(v);
+    const grid = yt.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="pf-grid"/><text x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end">${v} %</text>`).join("");
+    const xlab = xt.map((v) => `<text x="${X(v)}" y="${H - B + 15}" text-anchor="middle">${v}</text>`).join("");
+    const line = res.line ? `<line x1="${X(x0)}" y1="${Y(res.line.a + res.line.b * x0)}" x2="${X(x1)}" y2="${Y(res.line.a + res.line.b * x1)}" class="pf-fit"/>` : "";
+    const dots = res.points.map((p) => `<circle cx="${X(p.note)}" cy="${Y(p.hold)}" r="${p.outlier ? 6 : 5}" class="pf-pt${p.outlier ? " pf-out" : ""}" data-action="st-open" data-id="${esc(p.id)}"><title>${esc(`${p.title}\n${dm(p.day)} · Note ${String(p.note).replace(".", ",")} · ${String(p.hold).replace(".", ",")} % nach 3 s`)}</title></circle>`).join("");
+    const outs = res.points.filter((p) => p.outlier);
+    const svg = `<svg class="pf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Panel-Note gegen Anteil nach 3 s">${grid}<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="pf-axis"/>${xlab}<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">Panel-Note</text>${line}${dots}</svg>`;
+    const rho = res.rho == null ? "" : String(res.rho.toFixed(2)).replace(".", ",");
+    const verdict = res.rho == null ? `Ab ${MIN_POINTS} Reels rechnet das Cockpit den Zusammenhang.` : res.rho >= 0.5 ? "Das Panel sagt gut voraus." : res.rho >= 0.2 ? "Das Panel sagt nur schwach voraus. Nacheichen." : "Das Panel sagt nichts voraus. Regeln prüfen.";
+    return `<section class="card pf-block">${head}
+      <div class="pf-sum"><div><small>Zusammenhang</small><b>${rho || "–"}</b></div><div><small>Reels</small><b>${res.n}</b></div><div><small>Ausreisser</small><b>${outs.length}</b></div></div>
+      ${svg}<p class="small">${esc(verdict)}</p>
+      ${outs.length ? `<ul class="pf-outs">${outs.map((p) => `<li><button class="link" data-action="st-open" data-id="${esc(p.id)}">${esc(p.title)}</button> <span class="muted small">${p.outlier === "over" ? "lief besser als benotet" : "lief schlechter als benotet"} (Note ${String(p.note).replace(".", ",")}, ${String(p.hold).replace(".", ",")} %)</span></li>`).join("")}</ul>` : ""}</section>`;
   }
 
   // ---------- Ablauf: 4-week block ----------
@@ -433,7 +486,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       <p class="muted small">Jeder Beitrag höchstens zweimal: Sichtung 1 mit Markern, Sichtung 2 mit Claudes Antworten und Freigabe. Lange YouTube-Videos und alles auf Instagram haben davor Idee und Entwurf.</p>
       ${(() => { const r2 = index.r2; const fl = r2Flag(r2.bytes); return r2.files ? `<p class="small ${fl?.level === "cost" ? "error" : fl ? "warn-text" : "muted"}">Cloudflare R2: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis (${r2.files} Dateien)${fl?.level === "cost" ? `, kostet etwa ${fl.usd.toFixed(2)} pro Monat` : ""}.</p>` : ""; })()}
       ${requestsHtml()}
-      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}
+      ${flowHtml()}${prognoseHtml()}${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}
       ${weeks.map(week).join("")}
       ${noDay.length ? `<section class="card st-week"><b>Ohne Tag</b><div class="st-cards">${noDay.map(card).join("")}</div></section>` : ""}`;
   }

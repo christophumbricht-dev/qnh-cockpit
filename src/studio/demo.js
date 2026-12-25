@@ -59,7 +59,16 @@ const markers = [
 
 const requests = [{ id: "q1", item_id: "yt3", kind: "voice", title: "Vertonen: Mountain waves explained", body: "Lee waves form when stable air flows over a ridge …", sentences: 18, credits: 1700, status: "pending", created_at: "2026-10-28T07:40:00Z" }];
 const channels = { "leesidelab/instagram": { handle: "beispiel_lab", followers: 1240 }, "downwind/instagram": { handle: "beispiel_app", followers: 320 } };
-export const load = () => wait({ items, versions, markers, requests, channels });
+// Prognose gegen Wirklichkeit (panel.js): aired reels with a panel note and their numbers (invented)
+const NOTED = [[5.4, 34], [5.9, 37], [6.2, 41], [6.4, 39], [6.7, 47], [6.9, 45], [7.1, 52], [7.3, 50], [7.5, 56], [7.8, 59], [8.0, 57], [8.3, 63], [5.8, 68], [8.1, 38]];
+const panelStats = new Map();
+NOTED.forEach(([note, hold], k) => {
+  const item = { id: `pn${k}`, channel: "leesidelab/instagram", format: "reel", title: k === 12 ? "Andermatt: only 83 hp" : k === 13 ? "Why does a glider fly higher?" : `Demo-Reel ${k + 1}`, slug: `demo-panel-${k}`, day: addDaysIso(today, -9 - k * 2), status: "approved", current_version: 1, social_post_id: `pp${k}` };
+  items.push(item);
+  versions.push({ id: `pv${k}`, item_id: item.id, version: 1, source: {}, scenes: [], meta: { panel: { mittel: note } } });
+  panelStats.set(item.social_post_id, { skip: 100 - hold, views: 1000 + k * 300 });
+});
+export const load = () => wait({ items, versions, markers, requests, channels, panelStats });
 export async function answerRequest(qid, status, answer) { Object.assign(requests.find((q) => q.id === qid), { status, answer, decided_at: new Date().toISOString() }); emit(); }
 // demo media: pictures from public/, no videos (the player offers the PC file)
 export const url = (source) => (source?.path && !/\.mp4$/.test(source.path) ? source.path : null);

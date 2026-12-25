@@ -151,7 +151,7 @@ export function chosenPatch(meta = {}) {
 }
 
 // ---------- egress 19.12.2026: the studio list loads versions with only a part of meta (see data.js) ----------
-export const LIST_META = ["titles", "chosen_title", "thumbnails", "chosen_thumbnail", "hooks"];
+export const LIST_META = ["titles", "chosen_title", "thumbnails", "chosen_thumbnail", "hooks", "panel"];   // panel: Content-Panel note (panel.js)
 // a row of the light list → a version with a partial meta (a whole row passes unchanged)
 export function lightVersion(row) {
   if (!LIST_META.some((k) => `m_${k}` in row)) return row;
