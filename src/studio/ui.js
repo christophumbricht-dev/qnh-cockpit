@@ -483,11 +483,30 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       .map(([v, l]) => `<button class="chip${s.filter === v ? " on" : ""}" data-action="st-filter" data-value="${esc(v)}">${esc(l)}</button>`).join("");
   }
   const notReady = () => (st().value === null ? `<p class="note">Das Digital Studio ist noch nicht eingerichtet (docs/studio-setup.md).</p>` : !st().value ? (st().error ? `<p class="error">${esc(errorText(st().error))}</p>` : `<p class="muted loading">Lädt …</p>`) : "");
+  // Leeside standard week from 11.1.2027 (Christoph 25.12.2026: «eine standardwoche im cockpit unter planung»).
+  // Claude fills it from the pool every Sunday; source of truth: 03_Social/Sendeplan.md and leesidelab/docs/ideenpool.md
+  const STANDARD_WEEK = [
+    ["Mo", "Faustregel", "", "Remake eines Treffers"],
+    ["Di", "Faustregel", "Test: eigener Treffer, neuer Einstieg", "Unfall"],
+    ["Mi", "Faustregel", "Test: Aufbau der Konkurrenz", "Wissen oder Technik"],
+    ["Do", "Faustregel", "", "Wissen oder Technik"],
+    ["Fr", "Faustregel", "Test: neuer Einstieg aus dem Pool", "Unfall"],
+    ["Sa", "Faustregel", "", "Wissen oder Technik"],
+    ["So", "Faustregel", "", "Thema der Konkurrenz"],
+  ];
+  function standardWeekHtml() {
+    const cell = (t) => (t ? `<td>${esc(t)}</td>` : `<td class="muted">·</td>`);
+    return `<section class="card st-ideas"><h3>Standardwoche Leeside (ab 11.1.)</h3>
+      <p class="muted small">Claude füllt sie jeden Sonntag aus dem Ideenpool. Jedes Reel hat etwas zum Speichern. Story jeden Tag um 20:30. Test-Reels nur an Nicht-Follower.</p>
+      <div class="st-stdweek-wrap"><table class="st-stdweek"><thead><tr><th></th><th>13:00</th><th>15:30</th><th>18:00</th></tr></thead>
+      <tbody>${STANDARD_WEEK.map(([d, a, b, c]) => `<tr><th>${d}</th>${cell(a)}${cell(b)}${cell(c)}</tr>`).join("")}</tbody></table></div>
+      <p class="muted small">Pro Woche: 14 Reels (7 Faustregeln, 3 Wissen, 2 Unfälle, 1 Remake, 1 Konkurrenz-Thema) und 3 Test-Reels.</p></section>`;
+  }
   function planView() {
     const s = st();
     if (!s.value) return notReady();
     return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
-      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() + poolHtml() : ""}${flowHtml()}`;
+      ${s.filter === "all" || s.filter === "leesidelab/instagram" ? standardWeekHtml() : ""}${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() + poolHtml() : ""}${flowHtml()}`;
   }
   const prognoseView = () => (st().value ? prognoseHtml() || `<p class="muted">Die Prognose gibt es für Leeside Instagram.</p>` : notReady());
 

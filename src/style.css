@@ -1464,3 +1464,7 @@ span.pl-none { display: block; cursor: default; }
 .pf-fit { stroke: #0b7285; stroke-width: 2; stroke-dasharray: 5 4; opacity: .6; }
 .pf-pt { fill: #0b7285; stroke: var(--surface, #fff); stroke-width: 2; cursor: pointer; } .pf-out { fill: #c92a2a; }
 .pf-outs { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.st-stdweek { width: 100%; border-collapse: collapse; font-size: 13px; }
+.st-stdweek th, .st-stdweek td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); vertical-align: top; }
+.st-stdweek thead th { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted, #6b7280); border-top: 0; }
+.st-stdweek-wrap { overflow-x: auto; }
