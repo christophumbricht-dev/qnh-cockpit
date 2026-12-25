@@ -158,7 +158,7 @@ export function createInbox({ S, render, toast, errorText, appName, appBadge, br
     try {
       const r = await data.youtubeConnect(saved.appId, p.get("code") ?? "", saved.redirect);
       toast(`YouTube-Kanal «${r.title || r.handle}» für ${appName(saved.appId)} verbunden – Kommentare kommen gleich.`);
-      S.social.mode = "comments";
+      location.hash = "#studio/kommentare";   // the comments are in the studio since 25.12.2026
       await reload();
       fetchNow(true);
     } catch (err) {

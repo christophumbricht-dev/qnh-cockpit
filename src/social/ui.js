@@ -34,7 +34,7 @@ const STATUS_FILTERS = [
   ["ai", "KI-Info", (p) => p.ai_generated === true, "mit «KI-Info» markiert"],
 ];
 
-export function createSocial({ S, render, toast, errorText, appName, appBadge = () => "", brands = () => [], channelName = () => null, studioFor = () => null }) {
+export function createSocial({ S, render, toast, errorText, appName, appBadge = () => "", brands = () => [], channelName = () => null, studioFor = () => null, planView = () => "", prognoseView = () => "" }) {
   S.social = { value: null, loading: false, error: null, filter: "all", editor: null, mode: savedMode(), review: null, stats: null, statsDays: 28, statsSort: "views", q: "", status: "all", platform: savedPlatform() };
   let unsubscribe = null;
   // a change elsewhere: one reload per 2 s, none while the page is hidden (egress, 19.12.2026)
@@ -93,6 +93,9 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   const badge = () => posts().filter((p) => p.status === "failed").length + inbox.count();
 
   // ---------- list ----------
+  // «Strategie & Intelligence» (Christoph 25.12.2026, «umbauen»): Social plans and measures (Planung, Prognose,
+  // Statistik, Reel-Labor); the post list and the comments are in the studio, where Christoph approves (postsView,
+  // commentsView). planView / prognoseView come from the studio (src/studio/ui.js).
   function view() {
     if (!data.socialConfigured()) {
       return `<section class="card"><h2>Social</h2><p class="note">QNH Core ist noch nicht eingerichtet. Anleitung: <code>docs/social-setup.md</code>.</p></section>`;
@@ -100,31 +103,49 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     const st = S.social;
     if (st.editor) return editorView(st.editor);
     if (!st.value) return st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : `<p class="muted loading">Lädt …</p>`;
+    if (!["plan", "prognose", "stats", "lab"].includes(st.mode)) st.mode = "plan";
+    const apps = [...new Set(accounts().map((a) => a.app_id))];
+    const chips = [["all", "Alle Apps"], ...apps.map((id) => [id, appName(id)])]
+      .map(([v, l]) => `<button class="chip${v === "all" ? "" : " chip-app"}${st.filter === v ? " on" : ""}" data-action="soc-filter" data-value="${esc(v)}" title="${esc(l)}">${v === "all" ? "" : appBadge(v)}${esc(l)}</button>`).join("");
+    const modes = [["plan", "Planung"], ["prognose", "Prognose"], ["stats", "Statistik"], ["lab", "Reel-Labor"]].map(([v, l]) =>
+      `<button class="seg-btn${st.mode === v ? " on" : ""}" data-action="soc-mode" data-value="${v}" aria-pressed="${st.mode === v}">${l}</button>`).join("");
+    return `<div class="soc-top">
+        <div class="seg" role="group" aria-label="Ansicht">${modes}</div></div>
+      ${apps.length > 1 && st.mode === "stats" ? `<div class="chips soc-apps">${chips}</div>` : ""}
+      ${st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : ""}
+      ${st.mode === "stats" ? statsView() : st.mode === "lab" ? lab.view() : st.mode === "prognose" ? prognoseView() : planView()}`;
+  }
+  // the post list in the studio («Beiträge»): channels, search, approve, import, new post
+  function postsView() {
+    if (!data.socialConfigured()) return `<p class="note">QNH Core ist noch nicht eingerichtet. Anleitung: <code>docs/social-setup.md</code>.</p>`;
+    const st = S.social;
+    if (st.editor) return editorView(st.editor);
+    if (!st.value) return st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : `<p class="muted loading">Lädt …</p>`;
     const apps = [...new Set(accounts().map((a) => a.app_id))];
     const shown = posts().filter((p) => (st.filter === "all" || account(p.account_id)?.app_id === st.filter) && onPlatform(p) && matchesSearch(p));
     const chips = [["all", "Alle Apps"], ...apps.map((id) => [id, appName(id)])]
       .map(([v, l]) => `<button class="chip${v === "all" ? "" : " chip-app"}${st.filter === v ? " on" : ""}" data-action="soc-filter" data-value="${esc(v)}" title="${esc(l)}">${v === "all" ? "" : appBadge(v)}${esc(l)}</button>`).join("");
-    const openComments = inbox.count(false);
-    // Wochenplan first (27.10.2026, Christoph: look at the 4-week block, then approve in the week); the full post list last.
-    // The month calendar tab was removed the same day (the 4-week block replaces it).
-    // the week plan moved into the Digital Studio (Ablauf block, 28.10.2026, Christoph); weekView stays unused for now
-    const modes = [["list", "Beiträge"], ["comments", `Kommentare${openComments ? ` · ${openComments}` : ""}`], ["stats", "Statistik"], ["lab", "Reel-Labor"]].map(([v, l]) =>
-      `<button class="seg-btn${st.mode === v ? " on" : ""}" data-action="soc-mode" data-value="${v}" aria-pressed="${st.mode === v}">${l}</button>`).join("");
     const connect = inbox.connectRow();
     const channelList = accounts().filter((a) => st.filter === "all" || a.app_id === st.filter);
-    return `<div class="soc-top">
-        <div class="seg" role="group" aria-label="Ansicht">${modes}</div>
+    return `<div class="soc-top"><span></span>
         <div class="row-right">
           ${reviewQueue().length ? `<button class="btn" data-action="soc-review">Freigabe-Runde (${reviewQueue().length})</button>` : ""}
           <button class="btn ghost desk-only" data-action="soc-pick-package">Paket importieren</button>
           <button class="btn desk-only" data-action="soc-new"${publishable().length ? "" : " disabled"}>Neuer Beitrag</button>
         </div></div>
-      ${apps.length > 1 && st.mode !== "lab" ? `<div class="chips soc-apps">${chips}</div>` : ""}
-      ${st.mode !== "list" ? "" : accounts().length ? `<div class="channels">${channelList.map(channelCard).join("")}${connect ? `<div class="channel-card add"><b>Kanal hinzufügen</b><span class="muted small">YouTube: hier verbinden. Instagram: docs/social-setup.md</span>${connect}</div>` : ""}</div>`
+      ${apps.length > 1 ? `<div class="chips soc-apps">${chips}</div>` : ""}
+      ${accounts().length ? `<div class="channels">${channelList.map(channelCard).join("")}${connect ? `<div class="channel-card add"><b>Kanal hinzufügen</b><span class="muted small">YouTube: hier verbinden. Instagram: docs/social-setup.md</span>${connect}</div>` : ""}</div>`
         : `<p class="note">Noch kein Konto verbunden (docs/social-setup.md, Schritt «Konto eintragen»).</p>`}
       ${st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : ""}
-      ${st.mode === "list" ? searchBar(shown) : ""}
-      ${st.mode === "stats" ? statsView() : st.mode === "comments" ? inbox.view() : st.mode === "lab" ? lab.view() : listView(shown)}`;
+      ${searchBar(shown)}
+      ${listView(shown)}`;
+  }
+  // the comments in the studio («Kommentare»)
+  function commentsView() {
+    if (!data.socialConfigured()) return `<p class="note">QNH Core ist noch nicht eingerichtet. Anleitung: <code>docs/social-setup.md</code>.</p>`;
+    const st = S.social;
+    if (!st.value) return st.error ? `<p class="error">${esc(errorText(st.error))}</p>` : `<p class="muted loading">Lädt …</p>`;
+    return inbox.view();
   }
 
   // ---------- search + status filter ----------
@@ -162,7 +183,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   function searchBar(shown) {
     const st = S.social;
     const pf = platformChips();
-    const chips = st.mode !== "list" ? "" : STATUS_FILTERS.map(([v, label, , tip]) => {
+    const chips = STATUS_FILTERS.map(([v, label, , tip]) => {
       const n = v === "all" ? shown.length : shown.filter(statusTest(v)).length;
       if (n === 0 && v !== "all" && st.status !== v) return ""; // hide empty filters, except the active one
       return `<button class="chip${st.status === v ? " on" : ""}" data-action="soc-status" data-value="${v}" aria-pressed="${st.status === v}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)} <span class="muted">${n}</span></button>`;
@@ -217,7 +238,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
         <div><dt>Veröffentlicht, 30 Tage</dt><dd>${month}</dd></div>
       </dl>
       <div class="channel-actions">
-        ${c.open || c.held ? `<button class="link" data-action="soc-mode" data-value="comments">Kommentare</button>` : ""}
+        ${c.open || c.held ? `<a class="link" href="#studio/kommentare">Kommentare</a>` : ""}
         ${youtube ? `<button class="link" data-action="soc-yt-reconnect" data-value="${esc(a.app_id)}">neu verbinden</button>` : ""}
       </div>
     </article>`;
@@ -388,7 +409,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   }
 
   function savedMode() {
-    try { const m = localStorage.getItem(MODE_KEY); return ["outreach", "competitors"].includes(m) ? "lab" : ["list", "stats", "comments", "lab"].includes(m) ? m : "list"; } catch { return "list"; }
+    try { const m = localStorage.getItem(MODE_KEY); return ["outreach", "competitors"].includes(m) ? "lab" : ["plan", "prognose", "stats", "lab"].includes(m) ? m : "plan"; } catch { return "plan"; }
   }
   // second half of approved → draft → approved (the time of an approved post is frozen): if it fails, the post
   // stays a draft and would silently not go out – say so plainly
@@ -1159,7 +1180,8 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     switch (action) {
       case "soc-filter":
         st.filter = el.dataset.value;
-        try { history.replaceState(null, "", st.filter === "all" ? "#social" : `#social/${st.filter}`); } catch { /* sandboxed */ }
+        // the post list lives in the studio now: only the Social page keeps the channel in its address
+        if (S.tab === "social") try { history.replaceState(null, "", st.filter === "all" ? "#social" : `#social/${st.filter}`); } catch { /* sandboxed */ }
         render();
         return true;
       case "soc-status": st.status = el.dataset.value; render(); return true;
@@ -1443,7 +1465,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
   }
 
   // #social/kommentare, #social/reel-labor
-  const setMode = (mode) => { if (["list", "comments", "stats", "lab"].includes(mode)) S.social.mode = mode; };
+  const setMode = (mode) => { if (["plan", "prognose", "stats", "lab"].includes(mode)) S.social.mode = mode; };
   // checklist of one post for «Heute» (same checkboxes as in the list, action soc-todo-check)
   function todoChecklist(id) {
     const p = posts().find((x) => x.id === id);
@@ -1473,7 +1495,7 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     </div>`;
   }
   const todoProgress = (t) => { const l = todoLines(t); return { done: l.filter((x) => x.done).length, total: l.length }; };
-  return { approvePost, withdrawPost, todoChecklist, miniPhone, todoProgress, todoFirstOpen, onScroll, afterRender, todoOpen, load, view, badge, onClick, onInput, onChange, onDrop, onDragOver, setMode,
+  return { postsView, commentsView, approvePost, withdrawPost, todoChecklist, miniPhone, todoProgress, todoFirstOpen, onScroll, afterRender, todoOpen, load, view, badge, onClick, onInput, onChange, onDrop, onDragOver, setMode,
     onSubmit: async (form) => (await lab.onSubmit(form)) || competitors.onSubmit(form),
     commentCount: () => inbox.count() };
 }

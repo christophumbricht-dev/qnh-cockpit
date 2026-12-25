@@ -461,6 +461,23 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     });
   }
 
+  // Social «Strategie & Intelligence» (Christoph 25.12.2026, «umbauen»): the studio is only for looking and approving;
+  // ideas, Fliessband and Ablauf are the «Planung» there, the Prognose its own view. Same data and actions (st-…).
+  function channelChips() {
+    const s = st();
+    const channels = [...new Set([...WEEKPLAN.map((c) => `${c.app_id}/${c.platform}`), ...items().map((i) => i.channel)])];
+    return [["all", "Alle Kanäle"], ...channels.map((c) => [c, CHANNEL_NAME[c] ?? c])]
+      .map(([v, l]) => `<button class="chip${s.filter === v ? " on" : ""}" data-action="st-filter" data-value="${esc(v)}">${esc(l)}</button>`).join("");
+  }
+  const notReady = () => (st().value === null ? `<p class="note">Das Digital Studio ist noch nicht eingerichtet (docs/studio-setup.md).</p>` : !st().value ? (st().error ? `<p class="error">${esc(errorText(st().error))}</p>` : `<p class="muted loading">Lädt …</p>`) : "");
+  function planView() {
+    const s = st();
+    if (!s.value) return notReady();
+    return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
+      ${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${flowHtml()}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}`;
+  }
+  const prognoseView = () => (st().value ? prognoseHtml() || `<p class="muted">Die Prognose gibt es für Leeside Instagram.</p>` : notReady());
+
   function overview() {
     const s = st();
     const monday = s.weekStart ?? mondayOf(today());
@@ -486,7 +503,6 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       <p class="muted small">Jeder Beitrag höchstens zweimal: Sichtung 1 mit Markern, Sichtung 2 mit Claudes Antworten und Freigabe. Lange YouTube-Videos und alles auf Instagram haben davor Idee und Entwurf.</p>
       ${(() => { const r2 = index.r2; const fl = r2Flag(r2.bytes); return r2.files ? `<p class="small ${fl?.level === "cost" ? "error" : fl ? "warn-text" : "muted"}">Cloudflare R2: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis (${r2.files} Dateien)${fl?.level === "cost" ? `, kostet etwa ${fl.usd.toFixed(2)} pro Monat` : ""}.</p>` : ""; })()}
       ${requestsHtml()}
-      ${flowHtml()}${prognoseHtml()}${s.filter === "all" || PIPELINE_CHANNELS.includes(s.filter) ? ideasHtml() : ""}${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}
       ${weeks.map(week).join("")}
       ${noDay.length ? `<section class="card st-week"><b>Ohne Tag</b><div class="st-cards">${noDay.map(card).join("")}</div></section>` : ""}`;
   }
@@ -1232,5 +1248,5 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     if (!id) { st().itemId = null; st().round = null; st().lightbox = false; video.pause(); }
   };
 
-  return { load, view, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, dueToday, itemForPost, setItemFromRoute, embed, feedback, refStatus };
+  return { load, view, planView, prognoseView, afterRender, onClick, onKeydown, onPointer, onSubmit, onInput, badge, agenda, dueToday, itemForPost, setItemFromRoute, embed, feedback, refStatus };
 }

@@ -60,7 +60,9 @@ const SCOPES = [{ id: "qnh", name: "QNH", color: "#0B7285" }, ...[...APPS, ...BR
 const qnh = createQnh({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: SCOPES });
 const store = createStore({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const social = createSocial({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, appName: (id) => appById(id)?.name ?? id,
-  appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id) });
+  appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id),
+  // Social is «Strategie & Intelligence» (25.12.2026): its Planung and Prognose come from the studio
+  planView: () => studio.planView(), prognoseView: () => studio.prognoseView() });
 const studio = createStudio({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, approvePost: (id, patch, mediaKey) => social.approvePost(id, patch, mediaKey), withdrawPost: (id) => social.withdrawPost(id),
   handleFor: (channel) => { const [app, platform] = channel.split("/"); const a = S.social?.value?.accounts?.find((x) => x.app_id === app && x.platform === platform); return a?.handle || app; },
   // air time of a studio item's Social post: the order of two posts on one day in the Ablauf block
@@ -71,7 +73,7 @@ const studio = createStudio({ S, render: (force) => render(force), toast: (t) =>
     const acc = S.social?.value?.accounts?.find((x) => x.app_id === app && x.platform === platform);
     const day = (iso) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date(iso));
     const post = acc && S.social.value.posts.find((p) => p.account_id === acc.id && p.status !== "cancelled" && p.scheduled_at && day(p.scheduled_at) === date);
-    if (post) { location.hash = "#social"; setTimeout(() => social.onClick("soc-open", { dataset: { id: post.id } }), 50); }
+    if (post) { location.hash = POSTS; setTimeout(() => social.onClick("soc-open", { dataset: { id: post.id } }), 50); }
     else toast(`Am ${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}. ist auf diesem Kanal noch nichts geplant.`);
   } });
 const scopeBadge = (id) => appBadge(id === "qnh" ? { name: "QNH", color: "#0B7285" } : appById(id) ?? { name: id, color: "#627d98" });
@@ -83,6 +85,9 @@ const shop = createShop({ S, render: () => render(), toast: (t) => toast(t), err
 const app = () => appById(S.appId);
 // apps with a Supabase project of their own (a `core` project keeps its data in QNH Core)
 const live = (a) => !a.offline && !a.core && api.configured(a);
+// the pages of the studio (25.12.2026): the post list and the comments moved there from Social
+const STUDIO_MODES = [["sichten", "Sichten"], ["beitraege", "Beiträge"], ["kommentare", "Kommentare"]];
+const POSTS = "#studio/beitraege";
 const GLOBAL_TABS = ["today", "briefing", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];
 const isAppPage = () => !GLOBAL_TABS.includes(S.tab);
 const appTabs = (a) => ["overview", ...(a.offline ? [] : a.tabs ?? []), ...(a.store ? ["store"] : []), "roadmap"];
@@ -172,13 +177,22 @@ function route() {
   const a = first && first !== QNH.id ? appById(first) : null;
   if (first === "social") {
     S.tab = "social";
-    if (second === "kommentare") social.setMode("comments");
+    // the comments are in the studio since 25.12.2026 (Social is «Strategie & Intelligence»)
+    if (second === "kommentare") { location.replace("#studio/kommentare"); return; }
     // old links: «Bei anderen» and «Konkurrenz» live in the Reel-Labor now, «Themen» is gone (20.12.2026)
     else if (["reel-labor", "bei-anderen", "konkurrenz"].includes(second)) social.setMode("lab");
-    else if (second === "wochenplan") { location.replace("#studio"); return; }   // the week plan is the Ablauf in the studio now
-    else S.social.filter = second && [...APPS, ...BRANDS].some((b) => b.id === second) ? second : "all"; // a channel from the sidebar, else all
+    else if (["planung", "wochenplan"].includes(second)) social.setMode("plan");   // the Ablauf is the Planung of Social now
+    else if (second === "prognose") social.setMode("prognose");
+    else if (second === "statistik") social.setMode("stats");
+    // a channel from the sidebar: its numbers (the post list is in the studio), else all
+    else { S.social.filter = second && [...APPS, ...BRANDS].some((b) => b.id === second) ? second : "all"; if (S.social.filter !== "all") social.setMode("stats"); }
   }
-  else if (first === "studio") { S.tab = "studio"; studio.setItemFromRoute(second || null); }
+  // the studio (25.12.2026, only looking and approving): Sichten, Beiträge (the post list) and Kommentare
+  else if (first === "studio") {
+    S.tab = "studio";
+    S.studioMode = STUDIO_MODES.some(([m]) => m === second) ? second : "sichten";
+    studio.setItemFromRoute(S.studioMode === "sichten" ? second || null : null);
+  }
   else if (first === "briefing") S.tab = "briefing";
   else if (first === "leitstand") { S.tab = "leitstand"; leitstand.setPage(second); }
   else if (first === "apps") S.tab = "apps";
@@ -260,8 +274,8 @@ function shell() {
         <p class="side-label">Projekte</p>
         ${appItems}
         ${qnhReady() && socialConfigured() ? `<p class="side-label">Social</p>
-          ${navItem("#social", S.tab === "social" && (!channels.length || S.social.filter === "all"), icon("chat"), [channels.length ? "Alle Kanäle" : "Social", "Social"], social.badge())}
-          ${navItem("#studio", S.tab === "studio", icon("play"), "Studio", studio.badge())}
+          ${navItem("#social", S.tab === "social" && (!channels.length || S.social.filter === "all"), icon("chat"), ["Strategie", "Strategie"], 0)}
+          ${navItem("#studio", S.tab === "studio", icon("play"), "Studio", studio.badge() + social.badge())}
           ${channelItems}` : ""}
         ${qnhReady() && financeConfigured() ? navItem("#finanzen", S.tab === "finance", icon("wallet"), "Finanzen", finBadge, "phone-only hot") : ""}
       </nav>
@@ -355,17 +369,12 @@ function pageHead() {
     return `<header class="page-head"><div class="ph-title">${icon("wallet", "ph-icon")}<div><h1>Finanzen</h1><p class="muted">Kosten, Abos und Rechnungen – bezahlt wird im E-Banking, hier behältst du den Überblick.</p></div></div></header>`;
   }
   if (S.tab === "studio") {
-    return `<header class="page-head"><div class="ph-title">${icon("play", "ph-icon")}<div><h1>Digital Studio</h1><p class="muted">Jeder Beitrag höchstens zweimal ansehen: Marker setzen, dann freigeben.</p></div></div></header>`;
+    const open = social.commentCount();
+    const tabs = STUDIO_MODES.map(([m, label]) => `<a href="#studio${m === "sichten" ? "" : `/${m}`}" class="subtab${S.studioMode === m ? " on" : ""}">${label}${m === "kommentare" && open ? `<span class="badge">${open}</span>` : ""}</a>`).join("");
+    return `<header class="page-head"><div class="ph-title">${icon("play", "ph-icon")}<div><h1>Digital Studio</h1><p class="muted">Ansehen, freigeben, Kommentare beantworten.</p></div></div><nav class="subtabs">${tabs}</nav></header>`;
   }
   if (S.tab === "social") {
-    const v = S.social?.value;
-    const now = Date.now();
-    const week = v ? v.posts.filter((p) => ["approved", "draft"].includes(p.status) && p.scheduled_at && new Date(p.scheduled_at).getTime() > now && new Date(p.scheduled_at).getTime() < now + 7 * 864e5).length : 0;
-    const channels = v ? v.accounts.filter((x) => x.active !== false).length : 0;
-    const open = social.commentCount();
-    const line = v ? `${channels} ${channels === 1 ? "Kanal" : "Kanäle"} · ${week} ${week === 1 ? "Beitrag" : "Beiträge"} in den nächsten 7 Tagen · ${open} ${open === 1 ? "Kommentar" : "Kommentare"} offen`
-      : "Instagram und YouTube aller Apps – du gibst jeden Beitrag frei und beantwortest Kommentare hier.";
-    return `<header class="page-head"><div class="ph-title">${icon("chat", "ph-icon")}<div><h1>Social</h1><p class="muted">${esc(line)}</p></div></div></header>`;
+    return `<header class="page-head"><div class="ph-title">${icon("chat", "ph-icon")}<div><h1>Strategie &amp; Intelligence</h1><p class="muted">Planen, messen, besser werden: Ideen, Ablauf, Prognose, Statistik und was bei anderen läuft.</p></div></div></header>`;
   }
   const a = app();
   const stats = S.data[`${a.id}:stats`]?.value;
@@ -400,7 +409,10 @@ function view() {
   if (S.tab === "social") return social.view();
   if (S.tab === "leitstand") return api.DEMO || S.users[QNH.id] ? leitstand.view() : `<p class="note">Für den Leitstand bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (S.tab === "briefing") return api.DEMO || S.users[QNH.id] ? briefing.view() : `<p class="note">Für das Briefing bei QNH Core anmelden (Seite «Für dich»).</p>`;
-  if (S.tab === "studio") return api.DEMO || S.users[QNH.id] ? studio.view() : `<p class="note">Für das Studio bei QNH Core anmelden (Seite «Für dich»).</p>`;
+  if (S.tab === "studio") {
+    if (!api.DEMO && !S.users[QNH.id]) return `<p class="note">Für das Studio bei QNH Core anmelden (Seite «Für dich»).</p>`;
+    return S.studioMode === "beitraege" ? social.postsView() : S.studioMode === "kommentare" ? social.commentsView() : studio.view();
+  }
   if (S.tab === "roadmap-all") return qnh.roadmapView(null);
   if (S.tab === "hangar") return qnh.hangarView();
   if (S.tab === "apps") return `<div class="app-cards apps-page">${APPS.map(appCard).join("")}</div>`;
@@ -466,7 +478,7 @@ function socialItems(today) {
   const acc = (p) => v.accounts.find((x) => x.id === p.account_id);
   const where = (p) => (acc(p)?.platform === "youtube" ? "YouTube" : "Instagram");
   for (const p of v.posts.filter((x) => x.status === "failed")) {
-    out.push({ key: `post:${p.id}`, urgent: true, lane: "now", tone: "alert", title: `Beitrag mit Fehler: «${first(p)}»`, sub: p.last_error?.slice(0, 120), where: where(p), scope: acc(p)?.app_id, href: "#social" });
+    out.push({ key: `post:${p.id}`, urgent: true, lane: "now", tone: "alert", title: `Beitrag mit Fehler: «${first(p)}»`, sub: p.last_error?.slice(0, 120), where: where(p), scope: acc(p)?.app_id, href: POSTS });
   }
   const drafts = v.posts.filter((p) => p.status === "draft" && !isPlaceholder(p));
   const at = (p) => (p.scheduled_at ? new Date(p.scheduled_at).getTime() : null);
@@ -474,30 +486,30 @@ function socialItems(today) {
   const urgent = drafts.filter((p) => at(p) !== null && at(p) >= now - 864e5 && at(p) < now + 864e5);
   for (const p of urgent) {
     const it = qnhReady() ? studio.itemForPost(p.id) : null;
-    out.push({ key: `draft:${p.id}`, urgent: urgentDraft(zurichToday(new Date(p.scheduled_at)), today, it?.status), lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${first(p)}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: it ? `#studio/${it.id}` : "#social" });
+    out.push({ key: `draft:${p.id}`, urgent: urgentDraft(zurichToday(new Date(p.scheduled_at)), today, it?.status), lane: "now", tone: "alert", title: `Noch nicht freigegeben: «${first(p)}»`, sub: `geplant ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: it ? `#studio/${it.id}` : POSTS });
   }
   const rest = drafts.length - urgent.length - missed.length;
-  if (rest) out.push({ key: "drafts", lane: "week", tone: "info", title: `${rest} Entw${rest === 1 ? "urf wartet" : "ürfe warten"} auf Freigabe`, sub: "Social → Freigabe-Runde", where: "Social", href: "#social" });
-  if (missed.length) out.push({ key: "missed", lane: "week", tone: "info", title: `${missed.length} ${missed.length === 1 ? "Entwurf hat seinen Termin" : "Entwürfe haben ihren Termin"} verpasst`, sub: "neu einplanen oder streichen", where: "Social", href: "#social" });
+  if (rest) out.push({ key: "drafts", lane: "week", tone: "info", title: `${rest} Entw${rest === 1 ? "urf wartet" : "ürfe warten"} auf Freigabe`, sub: "Studio → Beiträge → Freigabe-Runde", where: "Studio", href: POSTS });
+  if (missed.length) out.push({ key: "missed", lane: "week", tone: "info", title: `${missed.length} ${missed.length === 1 ? "Entwurf hat seinen Termin" : "Entwürfe haben ihren Termin"} verpasst`, sub: "neu einplanen oder streichen", where: "Social", href: POSTS });
   for (const p of v.posts) {
     if (!social.todoOpen(p.todo)) continue;
     const task = social.todoFirstOpen(p.todo).slice(0, 90);
     if (p.status === "published" && p.published_at) {
       // published in the last 3 days and not everything ticked off
       if (now - new Date(p.published_at).getTime() > 3 * 864e5) continue;
-      out.push({ key: `hand:${p.id}`, lane: "now", tone: "alert", title: `Nach dem Posten: ${task}`, sub: `${where(p)} · veröffentlicht ${formatZurich(p.published_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social", checklist: p.id, progress: social.todoProgress(p.todo) });
+      out.push({ key: `hand:${p.id}`, lane: "now", tone: "alert", title: `Nach dem Posten: ${task}`, sub: `${where(p)} · veröffentlicht ${formatZurich(p.published_at)}`, where: where(p), scope: acc(p)?.app_id, href: POSTS, checklist: p.id, progress: social.todoProgress(p.todo) });
       continue;
     }
     if (!["draft", "approved"].includes(p.status) || !p.scheduled_at) continue;
     const day = zurichToday(new Date(p.scheduled_at));
     const lane = laneForDate(day, today, { weekDays: 0 });
     if (!lane) continue;
-    out.push({ key: `hand:${p.id}`, lane, tone: "info", date: day, title: `Von Hand: ${task}`, sub: `${where(p)} · ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: "#social", checklist: p.id, progress: social.todoProgress(p.todo) });
+    out.push({ key: `hand:${p.id}`, lane, tone: "info", date: day, title: `Von Hand: ${task}`, sub: `${where(p)} · ${formatZurich(p.scheduled_at)}`, where: where(p), scope: acc(p)?.app_id, href: POSTS, checklist: p.id, progress: social.todoProgress(p.todo) });
   }
   for (const a of v.accounts) {
     const days = a.token_expires_at ? Math.floor((new Date(a.token_expires_at) - now) / 864e5) : null;
     if (!a.active || days === null || days >= 14) continue;
-    out.push({ key: `token:${a.id}`, urgent: days < 1, lane: days < 3 ? "now" : "week", tone: "alert", title: `Instagram-Token @${a.handle} läuft in ${Math.max(days, 0)} Tagen ab`, sub: "neuen Token eintragen (docs/social-setup.md)", where: "Social", href: "#social" });
+    out.push({ key: `token:${a.id}`, urgent: days < 1, lane: days < 3 ? "now" : "week", tone: "alert", title: `Instagram-Token @${a.handle} läuft in ${Math.max(days, 0)} Tagen ab`, sub: "neuen Token eintragen (docs/social-setup.md)", where: "Social", href: POSTS });
   }
   return out;
 }
@@ -544,7 +556,7 @@ function agendaItem(t, lane) {
         <span class="ag-text"><span class="ag-title">${esc(t.title)}</span><span class="ag-sub">${esc([sub, t.progress ? `${t.progress.done}/${t.progress.total} erledigt` : ""].filter(Boolean).join(" · "))}</span></span>
         <span class="ag-chevron" aria-hidden="true">▾</span>
       </summary>
-      <div class="ag-body"><div class="ag-main">${social.todoChecklist(t.checklist)}<a class="link" href="${esc(t.href ?? "#social")}">Beitrag öffnen</a></div>${social.miniPhone(t.checklist)}</div>
+      <div class="ag-body"><div class="ag-main">${social.todoChecklist(t.checklist)}<a class="link" href="${esc(t.href ?? POSTS)}">Beitrag öffnen</a></div>${social.miniPhone(t.checklist)}</div>
     </details></li>`;
   }
   return `<li class="ag-item ${t.tone === "alert" ? "alert" : "info"}">
@@ -571,7 +583,7 @@ function airCard() {
   };
   const time = (iso) => new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   const first = (p) => String(p.title || p.caption || "Story").split("\n").find(Boolean)?.slice(0, 60) ?? "";
-  return `<section class="side-card" aria-labelledby="air-title"><div class="side-card-head"><h2 id="air-title">Diese Woche auf Sendung</h2><a href="#social">Alle Beiträge</a></div>
+  return `<section class="side-card" aria-labelledby="air-title"><div class="side-card-head"><h2 id="air-title">Diese Woche auf Sendung</h2><a href="${POSTS}">Alle Beiträge</a></div>
     ${posts.length ? `<ul class="air-list">${posts.map((p) => {
       const a = acc(p);
       return `<li><span class="air-when"><span>${esc(dayLabel(p.scheduled_at))}</span><b>${esc(time(p.scheduled_at))}</b></span>
@@ -676,7 +688,7 @@ function searchGroups() {
     if (a.core) pages.push({ label: `${a.name} · Bestellungen`, sub: "Koordinaten, Status, Druckdatei", href: `#${a.id}` });
   }
   if (socialConfigured()) {
-    pages.push({ label: "Social", sub: "Beiträge", href: "#social" });
+    pages.push({ label: "Social", sub: "Beiträge", href: POSTS });
     pages.push({ label: "Reel-Labor", sub: "Social", href: "#social/reel-labor" });
     pages.push({ label: "Neuer Beitrag", sub: "Social", action: "go-new-post" });
   }
@@ -702,7 +714,7 @@ function searchGroups() {
   const sv = S.social?.value;
   if (sv?.posts.length) {
     const handle = (id) => sv.accounts.find((x) => x.id === id)?.handle ?? "";
-    groups.push({ title: "Social-Beiträge", items: sv.posts.map((p) => ({ label: String(p.caption || "Story ohne Text").split("\n")[0].slice(0, 90), sub: `@${handle(p.account_id)} · ${p.status}`, text: p.caption, href: "#social", post: p.id })) });
+    groups.push({ title: "Social-Beiträge", items: sv.posts.map((p) => ({ label: String(p.caption || "Story ohne Text").split("\n")[0].slice(0, 90), sub: `@${handle(p.account_id)} · ${p.status}`, text: p.caption, href: POSTS, post: p.id })) });
   }
   return groups;
 }
@@ -787,7 +799,7 @@ function quickBill() {
 }
 
 function goNewPost() {
-  if (location.hash !== "#social") location.hash = "#social";
+  if (location.hash !== POSTS) location.hash = POSTS;
   setTimeout(() => social.onClick("soc-new", { dataset: {} }), 50);
 }
 
