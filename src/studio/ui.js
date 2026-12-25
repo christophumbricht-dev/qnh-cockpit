@@ -478,7 +478,7 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
   }
   const prognoseView = () => (st().value ? prognoseHtml() || `<p class="muted">Die Prognose gibt es für Leeside Instagram.</p>` : notReady());
 
-  // «Sichten» (Christoph 25.12.2026): what waits for his look, then the Ablauf block; the full week lists are gone
+  // «Sichten» (Christoph 25.12.2026): the Ablauf block, then what waits for his look at the very bottom; the full week lists are gone
   // («das schaue ich nie an»), the Ablauf moved here from Strategie → Planung («die freigabe hier bitte ins studio»)
   function overview() {
     const s = st();
@@ -488,10 +488,10 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
     return `<div class="toolbar"><div class="chips">${channelChips()}</div></div>
       ${(() => { const r2 = index.r2; const fl = r2Flag(r2.bytes); return r2.files ? `<p class="small ${fl?.level === "cost" ? "error" : fl ? "warn-text" : "muted"}">Cloudflare R2: ${fmtGB(r2.bytes)} von ${fmtGB(R2_FREE_BYTES)} gratis (${r2.files} Dateien)${fl?.level === "cost" ? `, kostet etwa ${fl.usd.toFixed(2)} pro Monat` : ""}.</p>` : ""; })()}
       ${requestsHtml()}
+      ${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}
       <section class="card st-week"><div class="st-week-head"><b>Zu sichten</b>
           ${toSee.length ? `<button class="btn" data-action="st-round" data-value="all">Alle ansehen (${toSee.length})</button>` : `<span class="muted small">nichts zu sichten</span>`}</div>
-        ${toSee.length ? `<div class="st-cards">${toSee.map(card).join("")}</div>` : ""}</section>
-      ${s.filter === "all" || BLOCK_ROWS.some((r) => r.channel === s.filter) ? pipelineHtml() : ""}`;
+        ${toSee.length ? `<div class="st-cards">${toSee.map(card).join("")}</div>` : ""}</section>`;
   }
 
   function card(it) {
