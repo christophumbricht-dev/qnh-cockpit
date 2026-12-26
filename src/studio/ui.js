@@ -1147,7 +1147,9 @@ export function createStudio({ S, render, toast, errorText, approvePost, withdra
       if (it.social_post_id) {
         // a long video: the title and title picture Christoph chose here go into the draft first
         // and the draft must hold exactly this cut (the video in R2 of the version Christoph looked at)
-        if (!(await approvePost(it.social_post_id, it.format === "video_long" ? chosenPatch(ver?.meta) : null, ver?.source?.kind === "r2" ? ver.source.key : null))) return;
+        // (an older cut still in the draft, even an approved one, is swapped for this one in approvePost, 26.12.2026)
+        const cut = ver?.source?.kind === "r2" ? { path: ver.source.key, bytes: ver.source.bytes ?? null, duration: ver.duration ?? null, captions: ver.meta?.captions_key ?? null } : null;
+        if (!(await approvePost(it.social_post_id, it.format === "video_long" ? chosenPatch(ver?.meta) : null, cut))) return;
         // the post is approved now; the studio step must follow, one retry if the network hiccups
         await wrote(() => data.setItem(it.id, done).catch(() => data.setItem(it.id, done)));
       } else {

@@ -433,11 +433,30 @@ export function createSocial({ S, render, toast, errorText, appName, appBadge = 
     await load(true);
   }
 
-  async function approvePost(id, patch = null, mediaKey = null) {
-    const post = posts().find((p) => p.id === id);
-    if (mediaKey && isStudioVideo(post) && post.media[0]?.path !== mediaKey) {
-      toast("Der YouTube-Entwurf hat noch eine andere Fassung des Videos – zuerst die neue Fassung hochladen (npm run studio -- upload), dann freigeben.");
-      return false;
+  // cut: the studio version Christoph approves ({ path, bytes, duration, captions } in R2). If the draft still holds
+  // another cut, even an approved one that has not gone out, the old approval is withdrawn and this cut put in
+  // (Christoph 26.12.2026: «eine höhere fassung freigeben … automatisch die tiefere zurückgezogen»)
+  async function approvePost(id, patch = null, cut = null) {
+    let post = posts().find((p) => p.id === id);
+    const key = typeof cut === "string" ? cut : cut?.path;
+    if (key && isStudioVideo(post) && post.media[0]?.path !== key) {
+      if (!["draft", "failed", "approved"].includes(post.status)) {
+        toast(`Der YouTube-Beitrag ist schon «${post.status}» mit einer anderen Fassung – nicht mehr tauschbar.`);
+        return false;
+      }
+      if (typeof cut === "string") {
+        toast("Der YouTube-Entwurf hat noch eine andere Fassung des Videos – zuerst die neue Fassung hochladen (npm run studio -- upload), dann freigeben.");
+        return false;
+      }
+      try {
+        if (post.status === "approved") await data.setStatus(id, "draft");
+        const { captions: _old, ...rest } = post.media[0];
+        const media = [{ ...rest, path: cut.path, bytes: cut.bytes ?? rest.bytes ?? null, duration: cut.duration ?? rest.duration ?? null, ...(cut.captions ? { captions: cut.captions } : {}) }, ...post.media.slice(1)];
+        await data.patchDraft(id, { media });
+        await load(true);
+        post = posts().find((p) => p.id === id);
+        toast("Ältere Fassung zurückgezogen, diese Fassung eingesetzt.");
+      } catch (err) { toast(errorText(err)); await load(true); return false; }
     }
     if (patch && Object.keys(patch).length) {
       try { await data.patchDraft(id, patch); await load(true); } catch (err) { toast(errorText(err)); return false; }
