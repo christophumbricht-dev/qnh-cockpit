@@ -1,0 +1,87 @@
+// Project page «CluPdraft» (Christoph 29.12.2026: unlock new clubs in the cockpit). Clubs sign up on updraft.setqnh.ch
+// and wait with active = false (no AI, no Instagram) until Christoph taps «Freischalten» here.
+// Same function as the tab «QNH» of the app (pendingCard in 02_Apps/KMU-Social/app/src/main.js), which stays as fallback.
+import { esc, relTime } from "../format.js";
+import { loadClubs, setActive } from "./data.js";
+import { APP_URL, cardLine, emailsOf, instagramLine, profileText, split, waitingCount, withActive } from "./logic.js";
+
+export function createClubs({ S, render, toast, errorText }) {
+  S.clubs = { rows: undefined, emails: {}, emailError: null, loading: false, error: null, busy: null };
+  const st = () => S.clubs;
+
+  async function load(force) {
+    const s = st();
+    if (s.loading || (s.rows !== undefined && !force)) return;
+    s.loading = true;
+    try { Object.assign(s, await loadClubs()); s.error = null; }
+    catch (e) { s.rows ??= null; s.error = e.code === "42P01" || /kmu_tenants/.test(e.message) ? "missing" : errorText(e); }
+    s.loading = false;
+    render();
+  }
+
+  const badge = () => waitingCount(st().rows);
+  const mails = (t) => { const m = emailsOf(st().emails, t.id); return m.length ? m.join(", ") : st().emailError ? "E-Mail nicht geladen" : "keine Person"; };
+  const btn = (t, on, label, cls = "") => `<button class="btn${cls}" data-action="clubs-set" data-id="${esc(t.id)}" data-value="${on ? "1" : "0"}"${st().busy === t.id ? " disabled" : ""}>${esc(label)}</button>`;
+
+  function waitingItem(t) {
+    const angebot = profileText(t, "angebot"), ort = profileText(t, "ort", 80);
+    return `<article class="item">
+      <div class="meta"><b>${esc(t.name)}</b><span class="pill warn-pill">wartet</span><span>angemeldet ${relTime(t.created_at)}</span></div>
+      <p class="small">${esc(mails(t))}</p>
+      ${angebot ? `<p class="text">${esc(angebot)}</p>` : `<p class="small muted">Hat den Verein noch nicht beschrieben.</p>`}
+      ${ort ? `<p class="small muted">Ort: ${esc(ort)}</p>` : ""}
+      <div class="actions">${btn(t, true, "Freischalten")}</div>
+    </article>`;
+  }
+
+  function activeItem(t) {
+    const ort = profileText(t, "ort", 80);
+    return `<article class="item">
+      <div class="meta"><b>${esc(t.name)}</b><span${t.ig_user_id ? "" : ' class="warn"'}>${esc(instagramLine(t))}</span>${ort ? `<span>${esc(ort)}</span>` : ""}<span>seit ${relTime(t.created_at)}</span></div>
+      <p class="small muted">${esc(mails(t))}</p>
+      <div class="actions">${btn(t, false, "Sperren", " ghost")}</div>
+    </article>`;
+  }
+
+  function view() {
+    const s = st();
+    const link = `<p class="small muted">Die App: <a class="link" href="${APP_URL}" target="_blank" rel="noopener">updraft.setqnh.ch</a> (dort im Reiter «QNH» gibt es dasselbe).</p>`;
+    if (s.error === "missing") return `<section class="card calm-card"><div><h2>Noch nicht eingerichtet</h2><p class="muted">Die Tabelle der Vereine fehlt in QNH Core.</p>${link}</div></section>`;
+    if (s.rows === undefined) return `<p class="muted loading">Lädt …</p>`;
+    if (s.rows === null) return `<p class="note">${esc(s.error ?? "Die Vereine lassen sich nicht laden.")}</p>${link}`;
+    const { waiting, active } = split(s.rows);
+    return `<div class="clubs-page">${s.emailError ? `<p class="note">E-Mails nicht geladen: ${esc(s.emailError)}</p>` : ""}
+      <h2 class="section-title">Warten auf Freischaltung${waiting.length ? ` · ${waiting.length}` : ""}</h2>
+      ${waiting.length ? waiting.map(waitingItem).join("") : `<p class="empty muted">Niemand wartet auf eine Freischaltung.</p>`}
+      <p class="small muted">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p>
+      <h2 class="section-title">Aktive Vereine · ${active.length}</h2>
+      ${active.length ? active.map(activeItem).join("") : `<p class="empty muted">Noch kein aktiver Verein.</p>`}
+      ${link}</div>`;
+  }
+
+  async function onClick(action, el) {
+    const s = st(), id = el.dataset.id;
+    if (action !== "clubs-set" || !id) return;
+    const t = (s.rows ?? []).find((x) => x.id === id);
+    if (!t) return;
+    const on = el.dataset.value === "1";
+    if (!on && !confirm(`«${t.name}» sperren? Der Verein kann dann weder die KI nutzen noch auf Instagram posten, bis du ihn wieder freischaltest.`)) return;
+    s.busy = id; render();
+    try {
+      await setActive(id, on);
+      s.rows = withActive(s.rows, id, on);
+      toast(on ? `«${t.name}» freigeschaltet.` : `«${t.name}» gesperrt.`);
+    } catch (e) { toast(errorText(e)); }
+    s.busy = null;
+    render();
+  }
+
+  // «Für dich»: someone waits to be unlocked
+  function todos(a) {
+    const n = badge();
+    // urgent: «Für dich» shows only urgent rows, and a club that signed up waits for this before it can start
+    return n ? [{ app: a, tone: "info", lane: "now", urgent: true, waits: true, n, label: `${n} ${n === 1 ? "Verein wartet" : "Vereine warten"} auf Freischaltung`, href: `#${a.id}` }] : [];
+  }
+
+  return { load, view, badge, todos, cardLine: () => cardLine(st().rows), focus: () => {}, onClick, onSubmit: () => {}, onInput: () => false };
+}

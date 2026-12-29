@@ -1468,3 +1468,7 @@ span.pl-none { display: block; cursor: default; }
 .st-stdweek th, .st-stdweek td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); vertical-align: top; }
 .st-stdweek thead th { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted, #6b7280); border-top: 0; }
 .st-stdweek-wrap { overflow-x: auto; }
+
+/* CluPdraft: clubs waiting to be unlocked (src/clubs) */
+.clubs-page .section-title { margin-top: 24px; }
+.clubs-page .section-title:first-child { margin-top: 0; }

@@ -19,6 +19,7 @@ import { loadNow } from "./leitstand/data.js";
 import { workNowHtml } from "./leitstand/worknow.js";
 import { createBriefing } from "./briefing/ui.js";
 import { createShop } from "./shop/ui.js";
+import { createClubs } from "./clubs/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
@@ -82,6 +83,10 @@ const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toa
   apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : a.core ? "Projekt-Seite öffnen" : "App-Seite öffnen" })) });
 const briefing = createBriefing({ S, render: () => render(), toast: (t) => toast(t), errorText, icon: (n, c) => icon(n, c), studio });
 const shop = createShop({ S, render: () => render(), toast: (t) => toast(t), errorText });
+const clubs = createClubs({ S, render: () => render(), toast: (t) => toast(t), errorText });
+// project pages whose data lives in QNH Core: `core` in src/apps.js names the module
+const CORE = { shop, clubs };
+const core = (a) => CORE[a.core];
 const app = () => appById(S.appId);
 // apps with a Supabase project of their own (a `core` project keeps its data in QNH Core)
 const live = (a) => !a.offline && !a.core && api.configured(a);
@@ -155,6 +160,7 @@ function ensureData(force = false) {
     briefing.load(force);
     store.load(APPS, force);
     shop.load(force);
+    clubs.load(force);
     if (S.tab === "leitstand") leitstand.load(force);
     if (S.tab === "today") readWorknow(force);
     if (financeConfigured()) finance.load(force);
@@ -256,7 +262,7 @@ function shell() {
   const navItem = (href, on, iconHtml, label, n, cls = "", extra = "") =>
     `<a href="${href}" class="nav-item${cls ? ` ${cls}` : ""}${on ? " on" : ""}"${on ? ' aria-current="page"' : ""}${extra}>${iconHtml}<span class="nav-label">${Array.isArray(label) ? `<span class="desk-text">${esc(label[0])}</span><span class="phone-text">${esc(label[1])}</span>` : esc(label)}</span>${n ? `<span class="badge${cls.includes("hot") ? " hot" : ""}">${n}</span>` : ""}</a>`;
   const appItems = APPS.map((a) => {
-    const n = a.core ? shop.badge() : todos(a).length;
+    const n = a.core ? core(a).badge() : todos(a).length;
     return navItem(`#${a.id}`, isAppPage() && S.appId === a.id, appBadge(a), a.name, n, "desk-only", ` style="--app:${esc(a.color)}"`);
   }).join("");
   const channels = socialConfigured() ? (S.social?.value?.accounts ?? []).filter((x) => x.active !== false) : [];
@@ -386,7 +392,7 @@ function pageHead() {
       ${user ? `<div class="who"><span class="muted">${esc(user.email ?? "")}</span><button class="link" data-action="sign-out" data-app="${a.id}">Abmelden</button></div>` : ""}</div>
     ${`<nav class="subtabs">${tabs.map((t) => {
       const n = t === "overview" ? 0 : badge(a, t, stats);
-      return `<a href="#${a.id}${t === "overview" ? "" : `/${t}`}" class="subtab${S.tab === t ? " on" : ""}">${t === "overview" && a.core ? "Bestellungen" : TAB_LABELS[t]}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
+      return `<a href="#${a.id}${t === "overview" ? "" : `/${t}`}" class="subtab${S.tab === t ? " on" : ""}">${t === "overview" && a.core ? a.coreTab : TAB_LABELS[t]}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
     }).join("")}</nav>`}
   </header>`;
 }
@@ -421,7 +427,7 @@ function view() {
   const a = app();
   if (S.tab === "roadmap") return qnh.roadmapView(a.id);
   if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Für dich»).</p>`;
-  if (a.core) return api.DEMO || S.users[QNH.id] ? shop.view() : `<p class="note">Für ${esc(a.name)} bei QNH Core anmelden (Seite «Für dich»).</p>`;
+  if (a.core) return api.DEMO || S.users[QNH.id] ? core(a).view() : `<p class="note">Für ${esc(a.name)} bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (a.offline) return `<section class="card calm-card">${icon("plane", "calm-icon")}<div><h2>${esc(a.offlineTitle ?? "Offline-App")}</h2><p class="muted">${esc(a.note)}</p></div></section>`;
   if (!api.configured(a)) return `<p class="note">Supabase-Adresse und Schlüssel fehlen in <code>.env</code>.</p>`;
   if (!S.users[a.id]) return `<section class="card">${loginForm(a)}</section>`;
@@ -449,7 +455,7 @@ function leadLine(n) {
 }
 
 function todos(a) {
-  if (a.core) return shop.todos(a);
+  if (a.core) return core(a).todos(a);
   if (!live(a)) return [];
   if (!S.users[a.id]) return [{ app: a, tone: "info", lane: "now", label: `Bei ${a.name} anmelden`, href: `#${a.id}` }];
   const s = S.data[`${a.id}:stats`]?.value;
@@ -520,7 +526,7 @@ function socialItems(today) {
 function agenda() {
   const today = zurichToday();
   const items = [];
-  for (const a of APPS) for (const t of todos(a)) if (t.lane === "now" || t.waits) items.push({ key: `app:${a.id}:${t.href}:${t.label}`, lane: t.lane ?? "today", tone: t.tone, title: t.label, where: a.name, scope: a.id, href: t.href });
+  for (const a of APPS) for (const t of todos(a)) if (t.lane === "now" || t.waits) items.push({ key: `app:${a.id}:${t.href}:${t.label}`, urgent: !!t.urgent, lane: t.lane ?? "today", tone: t.tone, title: t.label, where: a.name, scope: a.id, href: t.href });
   for (const t of store.todos(APPS)) if (t.tone === "alert" || t.waits) items.push({ key: `store:${t.app.id}:${t.label}`, lane: t.tone === "alert" ? "now" : "today", tone: t.tone, title: t.label, where: t.app.name, scope: t.app.id, href: t.href });
   items.push(...socialItems(today));
   if (qnhReady()) {
@@ -647,7 +653,7 @@ function appCard(a) {
   const style = ` style="--app:${esc(a.color)}"`;
   const head = `<div class="ac-head">${appBadge(a)}<div><b>${esc(a.name)}</b><span class="muted">${esc(a.tagline ?? "")}</span></div>${icon("arrow", "ac-arrow")}</div>`;
   if (a.offline) return `<a class="app-card quiet" href="#${a.id}"${style}>${head}<p class="muted small">${esc(a.note)}</p></a>`;
-  if (a.core) return `<a class="app-card${shop.cardLine() ? "" : " quiet"}" href="#${a.id}"${style}>${head}<p class="muted small">${esc(shop.cardLine() || "Bestellungen der Website")}</p></a>`;
+  if (a.core) return `<a class="app-card${core(a).cardLine() ? "" : " quiet"}" href="#${a.id}"${style}>${head}<p class="muted small">${esc(core(a).cardLine() || a.coreCard)}</p></a>`;
   if (!S.users[a.id]) return `<a class="app-card quiet" href="#${a.id}"${style}>${head}<p class="muted small">Noch nicht angemeldet.</p></a>`;
   const s = S.data[`${a.id}:stats`]?.value;
   const kpi = (label, value, sub, spark) => `<div class="kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-num">${num(value)}</span>${spark}${sub ? `<span class="kpi-sub">${esc(sub)}</span>` : ""}</div>`;
@@ -686,7 +692,7 @@ function searchGroups() {
   for (const a of APPS) {
     pages.push({ label: a.name, sub: "Übersicht", href: `#${a.id}` });
     for (const t of appTabs(a).slice(1)) pages.push({ label: `${a.name} · ${TAB_LABELS[t]}`, href: `#${a.id}/${t}` });
-    if (a.core) pages.push({ label: `${a.name} · Bestellungen`, sub: "Koordinaten, Status, Druckdatei", href: `#${a.id}` });
+    if (a.core) pages.push({ label: `${a.name} · ${a.coreTab}`, sub: a.coreSub, href: `#${a.id}` });
   }
   if (socialConfigured()) {
     pages.push({ label: "Social", sub: "Beiträge", href: POSTS });
@@ -1096,6 +1102,7 @@ root.addEventListener("submit", async (e) => {
   if (form.dataset.form.startsWith("st-")) return studio.onSubmit(form);
   if (form.dataset.form.startsWith("soc-")) return social.onSubmit(form);
   if (form.dataset.form.startsWith("shop-")) return shop.onSubmit(form);
+  if (form.dataset.form.startsWith("clubs-")) return clubs.onSubmit(form);
   const a = appById(form.dataset.app);
   const l = (S.login[a.id] ??= { step: "email", email: "" });
   l.busy = true;
@@ -1196,6 +1203,7 @@ root.addEventListener("click", async (e) => {
   if (action.startsWith("store-")) return store.onClick(el, APPS);
   if (action.startsWith("fin-")) return finance.onClick(action, el);
   if (action.startsWith("shop-")) return shop.onClick(action, el);
+  if (action.startsWith("clubs-")) return clubs.onClick(action, el);
   if (action === "search-open") { S.sheet = null; return openSearch(); }
   if (action === "search-close") return closeSearch();
   if (action === "pal-go") return activate(paletteResults[Number(el.dataset.i)]);

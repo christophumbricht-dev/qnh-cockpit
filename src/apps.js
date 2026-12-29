@@ -53,7 +53,23 @@ export const APPS = [
     tagline: "Zeitreise Schweiz: alte Karten und Luftbilder als Druck",
     color: "#1673BD",
     logo: "/logos/damalsheute.svg",
-    core: true, // its data lives in QNH Core (table shop_orders, src/shop), no Supabase project of its own
+    core: "shop", // its data lives in QNH Core (table shop_orders, src/shop), no Supabase project of its own
+    coreTab: "Bestellungen",
+    coreSub: "Koordinaten, Status, Druckdatei",
+    coreCard: "Bestellungen der Website",
+    tabs: [],
+  },
+  {
+    // Social media for Swiss clubs (02_Apps/KMU-Social/app, updraft.setqnh.ch): unlock clubs that signed up, Christoph 29.12.2026
+    id: "clupdraft",
+    name: "CluPdraft",
+    tagline: "Social Media für Vereine: neue Vereine freischalten",
+    color: "#1F6F4A",
+    logo: "/logos/clupdraft.svg",
+    core: "clubs", // QNH Core, table kmu_tenants + Edge Function kmu (src/clubs)
+    coreTab: "Vereine",
+    coreSub: "Freischalten und sperren",
+    coreCard: "Neue Vereine freischalten",
     tabs: [],
   },
 ];
