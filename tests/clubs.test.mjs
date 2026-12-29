@@ -1,7 +1,7 @@
 // CluPdraft: list helpers of the cockpit page that unlocks clubs (src/clubs/logic.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { budgetOf, cardLine, emailsOf, faults, instagramLine, monthStart, monthTotal, profileText, spentBy, split, waitingCount, withActive } from "../src/clubs/logic.js";
+import { budgetOf, cardLine, igHandle, emailsOf, faults, instagramLine, monthStart, monthTotal, profileText, spentBy, split, waitingCount, withActive } from "../src/clubs/logic.js";
 
 const ROWS = [
   { id: "a", name: "Turnverein", active: false, created_at: "2026-12-28T10:00:00Z", profile: { angebot: "  Turnen \n für Kinder ", ort: "Wil" } },
@@ -112,4 +112,16 @@ test("budget: 80 % on the page only, 100 % says the AI stops", () => {
 
 test("token without an end date or without Instagram is no fault", () => {
   assert.deepEqual(faults([{ id: "x", name: "X", active: true, ig_user_id: "1" }, { id: "y", name: "Y", active: true, token_expires_at: iso(1) }], [], {}, NOW), []);
+});
+
+test("igHandle: @name, name or link, nothing else", () => {
+  const h = (v) => igHandle({ profile: { instagram: v } });
+  assert.equal(h("@tv_wil"), "tv_wil");
+  assert.equal(h(" tv.wil "), "tv.wil");
+  assert.equal(h("https://www.instagram.com/tv_wil/?hl=de"), "tv_wil");
+  assert.equal(h("instagram.com/tv_wil"), "tv_wil");
+  assert.equal(h("TV Wil"), "");
+  assert.equal(h("javascript:alert(1)"), "");
+  assert.equal(h("x".repeat(31)), "");
+  assert.equal(igHandle({}), "");
 });

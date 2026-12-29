@@ -2,7 +2,7 @@
 const at = (days) => new Date(Date.now() - days * 864e5).toISOString();
 let rows = [
   { id: "00000000-0000-4000-8000-000000000001", name: "Turnverein Beispielwil", active: false, ig_user_id: null, ig_username: null, created_at: at(0.2),
-    profile: { angebot: "Geräteturnen für Kinder ab 6, Jugendriege, Männerriege am Donnerstag. Jedes Jahr im Juni das Turnfest auf dem Schulhausplatz.", ort: "Beispielwil AG" } },
+    profile: { angebot: "Geräteturnen für Kinder ab 6, Jugendriege, Männerriege am Donnerstag. Jedes Jahr im Juni das Turnfest auf dem Schulhausplatz.", ort: "Beispielwil AG", instagram: "@tv_beispielwil_demo" } },
   { id: "00000000-0000-4000-8000-000000000002", name: "Musikgesellschaft Musterdorf", active: false, ig_user_id: null, ig_username: null, created_at: at(1.4), profile: {} },
   { id: "00000000-0000-4000-8000-000000000003", name: "FC Musterdorf", active: true, ig_user_id: "1784", ig_username: "fc_musterdorf_demo", token_expires_at: at(-5), monthly_budget_usd: 3, created_at: at(12),
     profile: { angebot: "Fussball für alle Altersstufen.", ort: "Musterdorf" } },

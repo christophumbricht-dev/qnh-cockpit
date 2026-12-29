@@ -5,7 +5,7 @@
 import { esc, relTime } from "../format.js";
 import { usd } from "../social/outreach.js";
 import { loadClubs, setActive } from "./data.js";
-import { APP_URL, BUDGET_WARN, budgetOf, cardLine, emailsOf, faults, instagramLine, monthStart, monthTotal, profileText, spentBy, split, waitingCount, withActive } from "./logic.js";
+import { APP_URL, BUDGET_WARN, igHandle, budgetOf, cardLine, emailsOf, faults, instagramLine, monthStart, monthTotal, profileText, spentBy, split, waitingCount, withActive } from "./logic.js";
 
 export function createClubs({ S, render, toast, errorText }) {
   S.clubs = { rows: undefined, emails: {}, emailError: null, posts: [], usage: [], extraError: null, loading: false, error: null, busy: null };
@@ -34,8 +34,16 @@ export function createClubs({ S, render, toast, errorText }) {
       <p class="small">${esc(mails(t))}</p>
       ${angebot ? `<p class="text">${esc(angebot)}</p>` : `<p class="small muted">Hat den Verein noch nicht beschrieben.</p>`}
       ${ort ? `<p class="small muted">Ort: ${esc(ort)}</p>` : ""}
+      ${igLine(t)}
       <div class="actions">${btn(t, true, "Freischalten")}</div>
     </article>`;
+  }
+
+  // the account for the tester invite in the Meta app (chat 67, 29.12.2026); a club can type anything, so only a clean name is linked
+  function igLine(t) {
+    const h = igHandle(t), raw = profileText(t, "instagram", 60);
+    if (h) return `<p class="small">Instagram: <a class="link" href="https://www.instagram.com/${esc(h)}/" target="_blank" rel="noopener">@${esc(h)}</a> <span class="muted">· für die Tester-Einladung in der Meta-App</span></p>`;
+    return `<p class="small muted">Instagram: ${raw ? `«${esc(raw)}» (kein gültiger Name)` : "noch nicht angegeben"}</p>`;
   }
 
   // «KI diesen Monat: 0.42 USD von 3.00 USD» with a small bar

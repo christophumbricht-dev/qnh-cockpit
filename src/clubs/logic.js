@@ -114,3 +114,12 @@ export function monthTotal(rows, spent) {
     budget: active.reduce((s, t) => s + (Number(t.monthly_budget_usd) || 0), 0),
   };
 }
+
+// the Instagram account a club typed into its profile (profile.instagram, for the tester invite in the Meta app):
+// «@name», «name» or an instagram.com link → «name»; anything else → "" (the club writes it, so it is checked here)
+export function igHandle(t) {
+  const raw = String(t?.profile?.instagram ?? "").trim();
+  const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^/?#\s]+)\/?(?:[?#].*)?$/i) ?? raw.match(/^@?([^\s/]+)$/);
+  const h = m?.[1] ?? "";
+  return /^[A-Za-z0-9._]{1,30}$/.test(h) ? h : "";
+}
