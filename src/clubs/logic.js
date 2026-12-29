@@ -3,14 +3,17 @@
 
 export const APP_URL = "https://updraft.setqnh.ch";
 
-export const isWaiting = (t) => t.active === false;
+// active = false means waiting for the first unlock, unless set-active blocked the club (profile.blocked, chat 67, 29.12.2026)
+export const isBlocked = (t) => t.active === false && t.profile?.blocked === true;
+export const isWaiting = (t) => t.active === false && !isBlocked(t);
+export const isActive = (t) => t.active !== false;
 
-// waiting clubs newest first, active ones by name
+// waiting clubs newest first, active and blocked ones by name
 export function split(rows) {
   const list = rows ?? [];
+  const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "de");
   const waiting = list.filter(isWaiting).sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
-  const active = list.filter((t) => !isWaiting(t)).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "de"));
-  return { waiting, active };
+  return { waiting, active: list.filter(isActive).sort(byName), blocked: list.filter(isBlocked).sort(byName) };
 }
 
 export const waitingCount = (rows) => (rows ?? []).filter(isWaiting).length;
@@ -30,13 +33,14 @@ export function profileText(t, key, max = 300) {
 export const instagramLine = (t) => (t.ig_user_id ? (t.ig_username ? `@${t.ig_username}` : "Instagram verbunden") : "Instagram fehlt");
 
 // the list after set-active, with that one row changed
-export const withActive = (rows, id, active) => (rows ?? []).map((t) => (t.id === id ? { ...t, active } : t));
+export const withActive = (rows, id, active) => (rows ?? []).map((t) => (t.id === id ? { ...t, active, profile: { ...(t.profile ?? {}), blocked: !active } } : t));
 
 // one line on the card of the Projekte page
 export function cardLine(rows) {
   if (!rows) return "";
-  const { waiting, active } = split(rows);
+  const { waiting, active, blocked } = split(rows);
   const parts = [`${active.length} ${active.length === 1 ? "Verein aktiv" : "Vereine aktiv"}`];
+  if (blocked.length) parts.push(`${blocked.length} gesperrt`);
   if (waiting.length) parts.unshift(`${waiting.length} ${waiting.length === 1 ? "wartet" : "warten"} auf Freischaltung`);
   return parts.join(" · ");
 }
@@ -73,7 +77,7 @@ export const TOKEN_URGENT_DAYS = 7;
 // What does not work for a club, newest first: failed posts, approved posts that did not go out,
 // an Instagram access that runs out, an AI budget nearly used up. Only active clubs count.
 export function faults(rows, posts, spent, now = Date.now()) {
-  const byId = new Map((rows ?? []).filter((t) => !isWaiting(t)).map((t) => [t.id, t]));
+  const byId = new Map((rows ?? []).filter(isActive).map((t) => [t.id, t]));
   const out = [];
   for (const p of posts ?? []) {
     const t = byId.get(p.tenant_id);
@@ -107,7 +111,7 @@ export function faults(rows, posts, spent, now = Date.now()) {
 
 // all clubs together this month: { usd, clubs (with cost), budget (sum of active clubs' budgets) }
 export function monthTotal(rows, spent) {
-  const active = (rows ?? []).filter((t) => !isWaiting(t));
+  const active = (rows ?? []).filter(isActive);
   return {
     usd: Object.values(spent ?? {}).reduce((s, v) => s + v, 0),
     clubs: Object.values(spent ?? {}).filter((v) => v > 0).length,

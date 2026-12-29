@@ -14,7 +14,7 @@ test("split: waiting newest first, active by name", () => {
   const { waiting, active } = split(ROWS);
   assert.deepEqual(waiting.map((t) => t.id), ["c", "a"]);
   assert.deepEqual(active.map((t) => t.id), ["d", "b"]);
-  assert.deepEqual(split(null), { waiting: [], active: [] });
+  assert.deepEqual(split(null), { waiting: [], active: [], blocked: [] });
 });
 
 test("only active = false waits (missing field counts as active)", () => {
@@ -124,4 +124,18 @@ test("igHandle: @name, name or link, nothing else", () => {
   assert.equal(h("javascript:alert(1)"), "");
   assert.equal(h("x".repeat(31)), "");
   assert.equal(igHandle({}), "");
+});
+
+test("blocked clubs (active false + profile.blocked) are neither waiting nor active", () => {
+  const rows = [...ROWS, { id: "x", name: "Gesperrt", active: false, profile: { blocked: true } }, { id: "y", name: "Wieder offen", active: false, profile: { blocked: false } }];
+  const { waiting, active, blocked } = split(rows);
+  assert.deepEqual(blocked.map((t) => t.id), ["x"]);
+  assert.ok(waiting.some((t) => t.id === "y"));
+  assert.equal(active.some((t) => t.id === "x"), false);
+  assert.equal(waitingCount(rows), 3);
+  assert.match(cardLine(rows), /1 gesperrt/);
+  const back = withActive(rows, "x", true);
+  assert.equal(back.find((t) => t.id === "x").profile.blocked, false);
+  assert.equal(withActive(rows, "b", false).find((t) => t.id === "b").profile.blocked, true);
+  assert.deepEqual(faults([{ id: "x", name: "G", active: false, ig_user_id: "1", token_expires_at: "2000-01-01T00:00:00Z", profile: { blocked: true } }], [], {}, Date.now()), []);
 });

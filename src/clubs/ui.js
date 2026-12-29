@@ -65,6 +65,14 @@ export function createClubs({ S, render, toast, errorText }) {
     </article>`;
   }
 
+  function blockedItem(t) {
+    return `<article class="item">
+      <div class="meta"><b>${esc(t.name)}</b><span class="pill">gesperrt</span>${t.ig_username ? `<span>@${esc(t.ig_username)}</span>` : ""}</div>
+      <p class="small muted">${esc(mails(t))}</p>
+      <div class="actions">${btn(t, true, "Wieder freischalten", " ghost")}</div>
+    </article>`;
+  }
+
   function faultItem(f) {
     return `<article class="item">
       <div class="meta"><b>${esc(f.title)}</b>${f.urgent ? `<span class="pill warn-pill">dringend</span>` : ""}</div>
@@ -78,16 +86,17 @@ export function createClubs({ S, render, toast, errorText }) {
     if (s.error === "missing") return `<section class="card calm-card"><div><h2>Noch nicht eingerichtet</h2><p class="muted">Die Tabelle der Vereine fehlt in QNH Core.</p>${link}</div></section>`;
     if (s.rows === undefined) return `<p class="muted loading">Lädt …</p>`;
     if (s.rows === null) return `<p class="note">${esc(s.error ?? "Die Vereine lassen sich nicht laden.")}</p>${link}`;
-    const { waiting, active } = split(s.rows);
+    const { waiting, active, blocked } = split(s.rows);
     const sp = spent(), fl = allFaults(), total = monthTotal(s.rows, sp);
     return `<div class="clubs-page">${s.emailError ? `<p class="note">E-Mails nicht geladen: ${esc(s.emailError)}</p>` : ""}
       ${s.extraError ? `<p class="note">Störungen und Kosten nicht ganz geladen: ${esc(s.extraError)}</p>` : ""}
       ${fl.length ? `<h2 class="section-title">Klappt nicht · ${fl.length}</h2>${fl.map(faultItem).join("")}` : ""}
       <h2 class="section-title">Warten auf Freischaltung${waiting.length ? ` · ${waiting.length}` : ""}</h2>
       ${waiting.length ? waiting.map(waitingItem).join("") : `<p class="empty muted">Niemand wartet auf eine Freischaltung.</p>`}
-      <p class="small muted">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p>
+      <p class="small muted">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App. Vor der Freischaltung darf ein Verein höchstens 30 Dateien hochladen.</p>
       <h2 class="section-title">Aktive Vereine · ${active.length}</h2>
       ${active.length ? active.map((t) => activeItem(t, sp)).join("") : `<p class="empty muted">Noch kein aktiver Verein.</p>`}
+      ${blocked.length ? `<h2 class="section-title">Gesperrt · ${blocked.length}</h2>${blocked.map(blockedItem).join("")}` : ""}
       <p class="small muted">KI-Kosten aller Vereine in diesem Monat: <b>${esc(usd(total.usd))}</b>. Das Budget zählt ab dem Ersten des Monats, ein Verein mit aufgebrauchtem Budget bekommt bis Monatsende keine KI-Texte mehr.</p>
       ${link}</div>`;
   }

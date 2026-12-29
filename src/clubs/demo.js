@@ -8,6 +8,7 @@ let rows = [
     profile: { angebot: "Fussball für alle Altersstufen.", ort: "Musterdorf" } },
   { id: "00000000-0000-4000-8000-000000000004", name: "Samariterverein Beispielwil", active: true, ig_user_id: null, ig_username: null, monthly_budget_usd: 3, created_at: at(20), profile: { ort: "Beispielwil AG" } },
 ];
+rows.push({ id: "00000000-0000-4000-8000-000000000005", name: "Jodlerclub Beispielberg", active: false, ig_user_id: null, ig_username: null, created_at: at(30), profile: { blocked: true } });
 const emails = {
   "00000000-0000-4000-8000-000000000001": ["praesidium@example.ch"],
   "00000000-0000-4000-8000-000000000002": ["anna.beispiel@example.ch", "?"],
@@ -25,6 +26,6 @@ const usage = [
 const copy = (r) => JSON.parse(JSON.stringify(r));
 export const clubs = async () => ({ rows: rows.map(copy), emails: copy(emails), emailError: null, posts: copy(posts), usage: copy(usage), extraError: null });
 export async function setActive(id, active) {
-  rows = rows.map((t) => (t.id === id ? { ...t, active } : t));
+  rows = rows.map((t) => (t.id === id ? { ...t, active, profile: { ...t.profile, blocked: !active } } : t));
   return { tenant_id: id, active };
 }
