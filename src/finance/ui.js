@@ -319,7 +319,20 @@ export function createFinance({ S, render, toast, errorText, scopes, scopeBadge,
         <p class="fc-total"><span>Strom 30 Tage</span><b class="mono-num">${esc(M.kwhText(s30.kwh))} · ${esc(M.chfText(cost))}${price == null ? "*" : ""}</b></p>
       </div>`;
     }).join("");
-    return `<section class="block"><h2 class="section-title">Rechner</h2><div class="mach-list">${cards}
+    // Strom pro Monat: one row per month since measuring began, per machine and both together
+    const perM = mv.machines.map((m) => M.months(m, mv.hours, M.MONTHS, today, shown));
+    const rowsM = perM[0]?.map((_, i) => ({ month: perM[0][i].month, kwh: perM.map((r) => r[i].kwh), chf: perM.reduce((a, r) => a + (r[i].chf ?? 0), 0) })) ?? [];
+    const firstM = rowsM.findIndex((r) => r.kwh.some((k) => k > 0));
+    const shownM = firstM < 0 ? [] : rowsM.slice(firstM).reverse();
+    const maxM = Math.max(1, ...shownM.map((r) => r.kwh.reduce((a, b) => a + b, 0)));
+    const monthCard = shownM.length ? `<div class="card fin-api">
+        <div class="fin-api-head"><span><b>Strom pro Monat</b></span></div>
+        <div class="mach-months-wrap"><table class="mach-months"><thead><tr><th>Monat</th>${mv.machines.map((m) => `<th class="num">${esc(m.name.replace(/\s*\(.*\)\s*$/, ""))}</th>`).join("")}<th class="num">Total</th><th class="num">CHF</th></tr></thead><tbody>
+        ${shownM.map((r, i) => { const tot = r.kwh.reduce((a, b) => a + b, 0); return `<tr><td>${esc(M.monthText(r.month))}${i === 0 ? ' <span class="muted small">(bis heute)</span>' : ""}<span class="mach-mbar" style="width:${((tot / maxM) * 100).toFixed(0)}%"></span></td>${r.kwh.map((k) => `<td class="num mono-num">${esc(M.kwhText(k))}</td>`).join("")}<td class="num mono-num"><b>${esc(M.kwhText(tot))}</b></td><td class="num mono-num">${esc(M.chfText(r.chf))}${price == null ? "*" : ""}</td></tr>`; }).join("")}
+        </tbody></table></div>
+        <p class="muted small">Gemessen seit ${esc(M.monthText(shownM[shownM.length - 1].month))}. Der erste Monat kann unvollständig sein.</p>
+      </div>` : "";
+    return `<section class="block"><h2 class="section-title">Rechner</h2><div class="mach-list">${cards}${monthCard}
       <div class="card fin-api">
         <p class="fc-total"><span>Beide Rechner, 30 Tage</span><b class="mono-num">${esc(M.kwhText(sum30))} · ${esc(M.chfText(chf30))}${price == null ? "*" : ""}</b></p>
         <div class="mach-price">

@@ -6,6 +6,7 @@ import { addDays, money, zurichDay } from "./calc.js";
 
 export const SAMPLE_MIN = 5;              // the heartbeat measures every 5 minutes
 export const ONLINE_MIN = 15;             // no sample for longer than this → «aus»
+export const MONTHS = 6;                  // months in the «Strom pro Monat» table
 export const EXAMPLE_PRICE = 0.3;         // CHF/kWh, only shown as an example until the real price is entered
 
 // estimated draw from the wall in watts for one sample or one hour average
@@ -82,6 +83,35 @@ export function cost(m, hours, from, p) {
   }
   return sum;
 }
+
+// kWh and CHF per Swiss calendar month for the last `n` months ending with the month of `today`
+// (oldest first, empty months included). chf is null without a price.
+export function months(m, hours, n, today, p) {
+  const keys = [];
+  let [y, mo] = today.slice(0, 7).split("-").map(Number);
+  for (let k = 0; k < n; k++) { keys.unshift(`${y}-${String(mo).padStart(2, "0")}`); if (--mo === 0) { mo = 12; y--; } }
+  const rows = new Map(keys.map((k) => [k, { month: k, kwh: 0, chf: p && p.ht != null ? 0 : null }]));
+  const win = p && p.nt != null ? p.windows : [];
+  for (const h of hours) {
+    if (h.machine !== m.id) continue;
+    const row = rows.get(zurichDay(h.hour).slice(0, 7));
+    if (!row) continue;
+    const kwh = hourEnergy(m, h).kwh;
+    row.kwh += kwh;
+    if (row.chf != null) { const f = win.length ? ntShare(h.hour, win) : 0; row.chf += kwh * (p.ht * (1 - f) + (p.nt ?? p.ht) * f); }
+  }
+  return keys.map((k) => rows.get(k));
+}
+
+// first day (Swiss) of the month `n - 1` months before the month of `today`, as ISO date
+export function monthsStart(n, today) {
+  let [y, mo] = today.slice(0, 7).split("-").map(Number);
+  mo -= n - 1;
+  while (mo <= 0) { mo += 12; y--; }
+  return `${y}-${String(mo).padStart(2, "0")}-01`;
+}
+
+export const monthText = (key) => new Intl.DateTimeFormat("de-CH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${key}-15T00:00:00Z`));
 
 // «läuft» / «aus seit …» from the newest sample
 export function status(last, now = Date.now()) {

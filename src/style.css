@@ -707,6 +707,13 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .mach-strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; height: 34px; align-items: end; }
 .mach-day { height: 100%; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
 .mach-day span { display: block; width: 100%; min-height: 2px; background: var(--brand); border-radius: 3px 3px 0 0; }
+.mach-months-wrap { overflow-x: auto; }
+@media (max-width: 520px) { .mach-months { font-size: 13px; } .mach-months td, .mach-months th { padding-right: 4px; } }
+.mach-months { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mach-months th { text-align: left; font: 500 12px/1.3 var(--mono, monospace); color: var(--ink-2); padding: 4px 6px 6px 0; }
+.mach-months td { padding: 6px 6px 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.mach-months .num { text-align: right; white-space: nowrap; }
+.mach-mbar { display: block; height: 4px; margin-top: 4px; background: var(--brand); border-radius: 2px; min-width: 2px; }
 .mach-price { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mach-price .mach-windows { flex-basis: 100%; }
 .mach-price .mach-windows input { width: 100%; max-width: 22em; }

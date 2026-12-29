@@ -115,3 +115,21 @@ test("cost: each hour at its tariff; null without a price", async () => {
   assert.ok(Math.abs(cost(gaming, hours, "2026-10-01T00:00:00Z", { ht: 0.3, nt: null, windows: [] }) - 0.06) < 1e-9);
   assert.equal(cost(gaming, hours, "2026-10-01T00:00:00Z", null), null);
 });
+
+test("months: kWh per Swiss month, empty months included, oldest first", async () => {
+  const M = await import("../src/finance/machines.js");
+  const m = { id: "pc", idle_w: 100, cpu_w: 0, gpu_w: 0 };
+  const hours = [
+    { machine: "pc", hour: "2026-11-30T22:00:00Z", n: 12, n_busy: 0, cpu: 0, gpu: 0 },   // 23:00 Zurich, November
+    { machine: "pc", hour: "2026-11-30T23:00:00Z", n: 12, n_busy: 0, cpu: 0, gpu: 0 },   // 00:00 Zurich, December
+    { machine: "lap", hour: "2026-12-05T10:00:00Z", n: 12, n_busy: 0, cpu: 0, gpu: 0 },
+  ];
+  const r = M.months(m, hours, 3, "2026-12-29", { ht: 0.3, nt: null, windows: [] });
+  assert.deepEqual(r.map((x) => x.month), ["2026-10", "2026-11", "2026-12"]);
+  assert.equal(r[0].kwh, 0);
+  assert.ok(Math.abs(r[1].kwh - 0.1) < 1e-9 && Math.abs(r[2].kwh - 0.1) < 1e-9);
+  assert.ok(Math.abs(r[2].chf - 0.03) < 1e-9);
+  assert.equal(M.months(m, hours, 1, "2026-12-29", null)[0].chf, null);
+  assert.equal(M.monthsStart(6, "2026-12-29"), "2026-07-01");
+  assert.equal(M.monthsStart(14, "2027-01-05"), "2025-12-01");
+});

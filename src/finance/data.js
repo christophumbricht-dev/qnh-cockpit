@@ -2,8 +2,8 @@
 import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import * as demo from "./demo.js";
-import { billFileType, inPeriod } from "./calc.js";
-import { ntWindows } from "./machines.js";
+import { billFileType, inPeriod, zurichToday } from "./calc.js";
+import { ntWindows, monthsStart, MONTHS } from "./machines.js";
 
 const BUCKET = "finance";
 const sb = () => client(QNH);
@@ -36,11 +36,11 @@ export async function loadFinance() {
   return { costs: must(costs, "costs"), bills: must(bills, "bills"), privateOk, api, voice, machines };
 }
 
-// Rechner: machines, 31 days of hourly rows, the newest sample per machine, the electricity price
+// Rechner: machines, hourly rows since the start of the oldest month shown (MONTHS, at least 31 days), the newest sample per machine, the electricity price
 // (migration 20261025100000_machines.sql). null = not set up yet.
 export async function loadMachines() {
   if (DEMO) { const v = await demo.machines(); return { ...v, price: powerPrice(v.price) }; }
-  const since = new Date(Date.now() - 31 * 864e5).toISOString();
+  const since = new Date(Math.min(Date.now() - 31 * 864e5, Date.parse(monthsStart(MONTHS, zurichToday())) - 864e5)).toISOString();
   const [machines, price] = await Promise.all([
     sb().from("machines").select("*").order("sort"),
     sb().from("power_settings").select("price_chf_kwh, price_nt_chf_kwh, nt_windows").maybeSingle(),
