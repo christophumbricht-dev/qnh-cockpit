@@ -78,7 +78,7 @@ const studio = createStudio({ S, render: (force) => render(force), toast: (t) =>
     else toast(`Am ${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}. ist auf diesem Kanal noch nichts geplant.`);
   } });
 const scopeBadge = (id) => appBadge(id === "qnh" ? { name: "QNH", color: "#0B7285" } : appById(id) ?? { name: id, color: "#627d98" });
-const finance = createFinance({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: () => SCOPES, scopeBadge });
+const finance = createFinance({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: () => SCOPES, scopeBadge, extraApi: () => clubs.apiCard() });
 const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toast(t), errorText, lanes: () => agenda(), bills: () => (financeConfigured() ? finance.badge() : 0),
   apps: () => APPS.map((a) => ({ id: a.id, name: a.name, sub: a.offline ? a.offlineTitle : a.core ? "Projekt-Seite öffnen" : "App-Seite öffnen" })) });
 const briefing = createBriefing({ S, render: () => render(), toast: (t) => toast(t), errorText, icon: (n, c) => icon(n, c), studio });

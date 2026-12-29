@@ -1472,3 +1472,7 @@ span.pl-none { display: block; cursor: default; }
 /* CluPdraft: clubs waiting to be unlocked (src/clubs) */
 .clubs-page .section-title { margin-top: 24px; }
 .clubs-page .section-title:first-child { margin-top: 0; }
+.clubs-cost { display: grid; gap: 4px; margin: 6px 0 4px; max-width: 360px; }
+/* budget bars inside a .goal-track (Finanzen, CluPdraft): `.goal-track span` would paint them in var(--app) */
+.goal-track .out-budget-fill { background: var(--series); }
+.goal-track .out-budget-fill.hot { background: var(--alert); }

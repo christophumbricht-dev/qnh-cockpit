@@ -36,7 +36,7 @@ export function dueText(days) {
   return `fällig in ${days} Tagen`;
 }
 
-export function createFinance({ S, render, toast, errorText, scopes, scopeBadge }) {
+export function createFinance({ S, render, toast, errorText, scopes, scopeBadge, extraApi = () => "" }) {
   S.fin = { value: undefined, loading: false, error: null, scope: "all", form: null, showPaid: false, pay: new Set(), reading: false, csvPeriod: "year", exporting: false };
   let unsubscribe = null;
   const remoteChange = quietReload(() => load(true));   // egress 19.12.2026
@@ -265,22 +265,28 @@ export function createFinance({ S, render, toast, errorText, scopes, scopeBadge 
   }
 
   // usage-based API costs: the comment suggestions of Social → «Bei anderen» (computed from the tokens of each one)
+  // plus the AI texts of CluPdraft (`extraApi`, from src/clubs, since 29.12.2026)
   function apiBlock() {
-    const api = st().value?.api;
-    if (st().scope !== "all" && st().scope !== "leesidelab") return "";
-    if (!api) { const vc = voiceCard(); return vc ? `<section class="block"><h2 class="section-title">API-Verbrauch</h2>${vc}</section>` : ""; }
+    const api = st().value?.api, sc = st().scope;
+    const cards = sc === "all" || sc === "leesidelab" ? [api ? outreachCard(api) : "", voiceCard()] : [];
+    if (sc === "all" || sc === "clupdraft") cards.push(extraApi());
+    const html = cards.filter(Boolean).join("");
+    return html ? `<section class="block"><h2 class="section-title">API-Verbrauch</h2>${html}</section>` : "";
+  }
+
+  function outreachCard(api) {
     const c = costSummary(api.months, api.budget);
     const pct = Math.round(c.share * 100);
     const model = MODELS.find(([m]) => m === api.model)?.[1].replace(/ \(.*\)$/, "") ?? api.model;
     const older = c.months.filter((m) => m.month !== c.thisMonth.month).slice(0, 5);
-    return `<section class="block"><h2 class="section-title">API-Verbrauch</h2><div class="card fin-api">
+    return `<div class="card fin-api">
       <div class="fin-api-head"><span><b>Kommentar-Vorschläge</b><span class="muted small"> · Anthropic, ${esc(model)}</span></span><span class="pill${api.enabled ? " published" : " draft"}">${api.enabled ? "ein" : "aus"}</span></div>
       <div class="fin-api-now"><span class="muted small">${esc(monthName(c.thisMonth.month))}</span><b class="mono-num">${esc(usd(c.thisMonth.usd))}</b><span class="muted small">von ${esc(usd(c.budget))} Budget · ${c.thisMonth.suggestions} Vorschläge</span></div>
       <div class="goal-track"><span class="out-budget-fill${pct >= 90 ? " hot" : ""}" style="width:${pct}%"></span></div>
       ${older.length ? `<ul class="fin-api-months">${older.map((m) => `<li><span>${esc(monthName(m.month))}</span><span class="mono-num">${esc(usd(m.usd))}</span></li>`).join("")}</ul>` : ""}
       <p class="fc-total"><span>Dieses Jahr</span><b class="mono-num">${esc(usd(c.year))}</b></p>
       <p class="muted small">Verbrauch nach Token, gerechnet mit den Preisen von Anthropic. Die Aufladungen bei Anthropic (Kreditkarte) erfasst du wie gewohnt als Beleg. Die Vorschläge sind seit dem 20.12.2026 abgeschaltet.</p>
-    </div>${voiceCard()}</section>`;
+    </div>`;
   }
 
   // Rechner: how busy the gaming PC and the laptop are, electricity in kWh and CHF (estimate, see machines.js)
