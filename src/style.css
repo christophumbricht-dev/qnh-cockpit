@@ -501,6 +501,21 @@ h3.group { font: 500 13px/1 var(--display); letter-spacing: 0.12em; text-transfo
 .mail-grid .field { display: grid; gap: 4px; margin-top: 12px; }
 .mail-grid .field input { font: inherit; font-weight: 400; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
 .mail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.proj-summary { font-size: 1.05rem; max-width: 70ch; }
+.proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.proj-notes { margin: 4px 0 0 1.1em; padding: 0; font-size: 0.9em; color: var(--muted); list-style: disc; }
+.store-list .proj-notes li { display: list-item; border: 0; padding: 0; background: none; }
+.proj-schedule li.past { opacity: 0.55; }
+.proj-schedule li.now b { color: var(--app); }
+.proj-table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.proj-table th, .proj-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.proj-table th:first-child, .proj-table td:first-child { text-align: left; }
+.proj-budget + .proj-budget { margin-top: 12px; }
+.proj-budget .goal-track { height: 8px; }
+.proj-open { color: var(--warn); }
+.proj-who { margin: 10px 0 2px; }
+.proj-old { color: var(--warn); }
+.pill.proj-live { background: var(--ok-soft, rgba(43,138,62,.15)); color: var(--ok); }
 .mail-modes { margin-bottom: 14px; }
 .btn.danger { color: var(--alert); }
 .mail-inbox li { cursor: pointer; }

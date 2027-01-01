@@ -75,6 +75,21 @@ export const APPS = [
     coreCard: "Neue Vereine freischalten",
     tabs: [],
   },
+  {
+    // Space station building game in the browser (02_Apps/Dockside, chat 66), Christoph 1.1.2027: «als projekt ins cockpit
+    // mit einem eigenen reiter». No database: the chat keeps docs/cockpit-status.json (docs/projekt-status.md), src/project.
+    id: "dockside",
+    name: "Dockside",
+    tagline: "Weltraumstation bauen, im Browser",
+    color: "#2B4C7E",
+    logo: "/logos/dockside.svg",
+    core: "dockside", // module from createProject in main.js (PROJECTS)
+    project: true,
+    coreTab: "Stand",
+    coreSub: "Releases, Zeitplan, Gremium, offene Punkte",
+    coreCard: "Stand des Spiels",
+    tabs: [],
+  },
 ];
 
 // Taken out of the cockpit (Christoph 20.12.2026). Their roadmap rows stay in the database, they are only not shown.

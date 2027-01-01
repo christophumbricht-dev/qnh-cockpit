@@ -21,6 +21,7 @@ import { workNowHtml } from "./leitstand/worknow.js";
 import { createBriefing } from "./briefing/ui.js";
 import { createShop } from "./shop/ui.js";
 import { createClubs } from "./clubs/ui.js";
+import { createProject } from "./project/ui.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
@@ -86,8 +87,10 @@ const leitstand = createLeitstand({ S, render: () => render(), toast: (t) => toa
 const briefing = createBriefing({ S, render: () => render(), toast: (t) => toast(t), errorText, icon: (n, c) => icon(n, c), studio });
 const shop = createShop({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const clubs = createClubs({ S, render: () => render(), toast: (t) => toast(t), errorText });
+// projects without a database of their own: a status file per project (docs/projekt-status.md)
+const PROJECTS = Object.fromEntries(APPS.filter((a) => a.project).map((a) => [a.core, createProject({ S, render: () => render(), errorText, id: a.id, name: a.name })]));
 // project pages whose data lives in QNH Core: `core` in src/apps.js names the module
-const CORE = { shop, clubs };
+const CORE = { shop, clubs, ...PROJECTS };
 const core = (a) => CORE[a.core];
 const app = () => appById(S.appId);
 // apps with a Supabase project of their own (a `core` project keeps its data in QNH Core)
@@ -164,6 +167,7 @@ function ensureData(force = false) {
     store.load(APPS, force);
     shop.load(force);
     clubs.load(force);
+    for (const p of Object.values(PROJECTS)) p.load(force);
     if (S.tab === "leitstand") leitstand.load(force);
     if (S.tab === "today") readWorknow(force);
     if (financeConfigured()) finance.load(force);

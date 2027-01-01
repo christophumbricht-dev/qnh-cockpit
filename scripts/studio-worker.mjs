@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { ROOT, signedIn } from "./qnh-session.mjs";
 import { dailyDue, summaryOf } from "./studio-lib.mjs";
 import { upload as uploadLeitstand } from "./leitstand.mjs";
+import { uploadProjects } from "./project-status.mjs";
 
 const HOME = join(homedir(), ".qnh-machine");
 const LOG = join(HOME, "studio-worker.log");
@@ -68,6 +69,7 @@ async function main() {
     const sb = await signedIn();
     // 0. what the chats are doing, for the page «Leitstand»; must never stop the runs below
     if (MACHINE === "gaming") try { await uploadLeitstand(sb); } catch (err) { log(`leitstand: ${err.message}`); }
+    if (MACHINE === "gaming") try { for (const l of await uploadProjects(sb)) log(l); } catch (err) { log(`projekt: ${err.message}`); }   // docs/projekt-status.md
     if (!CLAUDE_RUNS) return;
     // 1. the daily run
     const { data: lastDaily, error: e0 } = await sb.from("studio_jobs").select("requested_at").eq("trigger", "daily").order("requested_at", { ascending: false }).limit(1);
