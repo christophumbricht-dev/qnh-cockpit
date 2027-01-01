@@ -35,6 +35,15 @@ const mailPeople = [
 export const mailList = () => delay({ configured: true, from: "Downwind <hello@flydownwind.ch>", recipients: mailPeople });
 export const mailTest = () => delay({ ok: true, to: "christoph@setqnh.ch" });
 export const mailSend = (to) => delay({ results: to.map((id) => ({ id, ok: true })) });
+const inbox = [
+  { uid: 12, from: "anna@example.ch", fromName: "Anna Muster", subject: "Re: Downwind ist im App Store", date: new Date(Date.now() - 2 * 36e5).toISOString(), seen: false, answered: false,
+    text: "Hallo Christoph\n\nSuper, die App läuft! Kann ich meine alten Flüge aus dem Papierflugbuch importieren?\n\nGruss Anna" },
+  { uid: 11, from: "luca@example.ch", fromName: "Luca Rossi", subject: "Frage zum Logbuch", date: new Date(Date.now() - 30 * 36e5).toISOString(), seen: true, answered: true,
+    text: "Wie zählt Downwind die Landungen bei Platzrunden?" },
+];
+export const mailInbox = () => delay({ messages: inbox.map(({ text, ...m }) => m) });
+export const mailMessage = (uid) => delay({ message: { ...inbox.find((m) => m.uid === uid), seen: true } });
+export const mailReply = () => delay({ ok: true });
 
 export function pilots() {
   const news = [0, 3, 2, 5, 1, 4, 6, 2, 0, 1, 3, 1, 0, 2];   // today first

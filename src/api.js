@@ -161,6 +161,9 @@ async function mailCall(app, body) {
 export const mailList = (app) => (DEMO ? demo.mailList() : mailCall(app, { op: "list" }));
 export const mailTest = (app, subject, text) => (DEMO ? demo.mailTest() : mailCall(app, { op: "test", subject, text }));
 export const mailSend = (app, subject, text, to) => (DEMO ? demo.mailSend(to) : mailCall(app, { op: "send", subject, text, to }));
+export const mailInbox = (app) => (DEMO ? demo.mailInbox() : mailCall(app, { op: "inbox" }));
+export const mailMessage = (app, uid) => (DEMO ? demo.mailMessage(uid) : mailCall(app, { op: "message", uid }));
+export const mailReply = (app, uid, text) => (DEMO ? demo.mailReply() : mailCall(app, { op: "reply", uid, text }));
 
 export async function reports(app) {
   if (DEMO) return demo.reports();

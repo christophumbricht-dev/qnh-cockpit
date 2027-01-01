@@ -12,7 +12,8 @@ export function createMail({ S, render, toast, errorText }) {
   const st = (a) => (S.mail[a.id] ??= (() => {
     let draft = {};
     try { draft = JSON.parse(localStorage.getItem(DRAFT(a)) ?? "{}"); } catch { /* no draft */ }
-    return { value: null, loading: false, error: null, sel: new Set(), subject: draft.subject ?? "", text: draft.text ?? "", busy: null, results: null, preview: false };
+    return { value: null, loading: false, error: null, sel: new Set(), subject: draft.subject ?? "", text: draft.text ?? "", busy: null, results: null, preview: false,
+      mode: "write", inbox: { value: null, loading: false, error: null }, open: null, reply: "" };
   })());
   const save = (a) => { const m = st(a); try { localStorage.setItem(DRAFT(a), JSON.stringify({ subject: m.subject, text: m.text })); } catch { /* private mode */ } };
 
@@ -31,8 +32,71 @@ export function createMail({ S, render, toast, errorText }) {
     render();
   }
 
+  async function loadInbox(a, force = false) {
+    const m = st(a);
+    const ib = m.inbox;
+    if (ib.loading || (ib.value && !force)) return;
+    ib.loading = true;
+    render();
+    try {
+      ib.value = (await api.mailInbox(a)).messages ?? [];
+      ib.error = null;
+    } catch (err) {
+      ib.error = err;
+    }
+    ib.loading = false;
+    render();
+  }
+
+  async function openMessage(a, uid) {
+    const m = st(a);
+    m.open = { uid, message: null, loading: true, error: null };
+    m.reply = "";
+    render();
+    try {
+      m.open.message = (await api.mailMessage(a, uid)).message;
+      const row = m.inbox.value?.find((x) => x.uid === uid);
+      if (row) row.seen = true;
+    } catch (err) {
+      m.open.error = err;
+    }
+    m.open.loading = false;
+    render();
+  }
+
+  const modeTabs = (a, m) => {
+    const unread = (m.inbox.value ?? []).filter((x) => !x.seen).length;
+    return `<div class="chips mail-modes"><button class="chip${m.mode === "write" ? " on" : ""}" data-action="mail-mode" data-app="${a.id}" data-value="write">Schreiben</button>
+      <button class="chip${m.mode === "inbox" ? " on" : ""}" data-action="mail-mode" data-app="${a.id}" data-value="inbox">Posteingang${unread ? ` <span class="badge">${unread}</span>` : ""}</button></div>`;
+  };
+
+  function inboxView(a, m) {
+    const ib = m.inbox;
+    const head = `<div class="toolbar"><span class="muted small">hello@flydownwind.ch · neueste 50</span><button class="btn ghost" data-action="mail-inbox-reload" data-app="${a.id}"${ib.loading ? " disabled" : ""}>${ib.loading ? "Lädt …" : "Aktualisieren"}</button></div>`;
+    if (!ib.value) return head + (ib.error ? `<p class="error">${esc(errorText(ib.error))}</p>` : `<p class="muted loading">Holt die Mails …</p>`);
+    const o = m.open;
+    const list = ib.value.length ? `<ul class="store-list mail-inbox">${ib.value.map((x) => `<li class="${o?.uid === x.uid ? "on" : ""}${x.seen ? "" : " unread"}" data-action="mail-open" data-app="${a.id}" data-id="${x.uid}">
+        <div><b>${esc(x.fromName || x.from)}</b>${x.answered ? ` <span class="muted small">↩ beantwortet</span>` : ""}<br><span class="small">${esc(x.subject || "(ohne Betreff)")}</span></div>
+        <span class="muted small">${esc(relTime(x.date))}</span></li>`).join("")}</ul>` : `<p class="muted">Keine Mails.</p>`;
+    let detail = "";
+    if (o) {
+      const msg = o.message;
+      detail = `<section class="card mail-open">${o.loading ? `<p class="muted loading">Öffnet …</p>` : o.error ? `<p class="error">${esc(errorText(o.error))}</p>` : `
+        <p class="muted small">${esc(msg.fromName ? `${msg.fromName} <${msg.from}>` : msg.from)} · ${esc(relTime(msg.date))}</p>
+        <h3>${esc(msg.subject || "(ohne Betreff)")}</h3>
+        <pre class="mail-body">${esc(msg.text)}</pre>
+        <label class="field"><span>Antwort</span><textarea name="mail-reply" data-app="${a.id}" rows="6">${esc(m.reply)}</textarea></label>
+        <p class="hint">Geht an ${esc(msg.from)}, mit «Re:» und der Originalmail darunter.</p>
+        <div class="mail-actions"><button class="btn ghost" data-action="mail-close" data-app="${a.id}">Schliessen</button>
+          <button class="btn" data-action="mail-reply" data-app="${a.id}"${m.busy ? " disabled" : ""}>${m.busy === "reply" ? "Sendet …" : "Antworten"}</button></div>`}
+      </section>`;
+    }
+    return `${head}<div class="mail-grid"><section class="card">${list}</section>${detail}</div>`;
+  }
+
   function view(a) {
     const m = st(a);
+    if (m.mode === "inbox") return modeTabs(a, m) + (m.value && !m.value.configured ? `<p class="note">Der Posteingang braucht das Secret <code>MAIL_SMTP_PASSWORD</code> (docs/mail.md).</p>` : inboxView(a, m));
     if (!m.value) {
       if (m.error) return `<section class="card"><p class="error">${esc(errorText(m.error))}</p><button class="btn" data-action="mail-reload" data-app="${a.id}">Nochmals versuchen</button></section>`;
       return `<p class="muted loading">Lädt die Piloten …</p>`;
@@ -49,7 +113,7 @@ export function createMail({ S, render, toast, errorText }) {
     const results = m.results ? `<section class="card"><h3>Gesendet</h3><ul class="store-list">${resultRows(list, m.results).map((r) =>
       `<li><div><b>${esc(r.name)}</b><br><span class="muted small">${esc(r.email)}${r.error ? ` · ${esc(r.error)}` : ""}</span></div><span class="st-pill ${r.ok ? "ok" : "alert"}">${r.ok ? "gesendet" : "nicht gesendet"}</span></li>`).join("")}</ul></section>` : "";
 
-    return `${setup}${results}
+    return `${modeTabs(a, m)}${setup}${results}
     <div class="mail-grid">
       <section class="card"><h3>Empfänger <span class="muted small">${num(m.sel.size)} von ${num(list.length)}</span></h3>
         <div class="chips"><button class="chip" data-action="mail-pick" data-app="${a.id}" data-value="all">Alle</button><button class="chip" data-action="mail-pick" data-app="${a.id}" data-value="iphone">Nur iPhone</button><button class="chip" data-action="mail-pick" data-app="${a.id}" data-value="none">Keine</button></div>
@@ -79,6 +143,33 @@ export function createMail({ S, render, toast, errorText }) {
     if (!app) return;
     const m = st(a);
     if (action === "mail-reload") { m.error = null; return load(app, true); }
+    if (action === "mail-mode") {
+      m.mode = el.dataset.value === "inbox" ? "inbox" : "write";
+      if (m.mode === "inbox") loadInbox(app);
+      return render();
+    }
+    if (action === "mail-inbox-reload") return loadInbox(app, true);
+    if (action === "mail-open") return openMessage(app, Number(el.dataset.id));
+    if (action === "mail-close") { m.open = null; return render(); }
+    if (action === "mail-reply") {
+      const msg = m.open?.message;
+      if (!msg || !m.reply.trim()) return toast("Antwort ist leer");
+      if (!confirm(`Antwort an ${msg.from} senden?`)) return;
+      m.busy = "reply";
+      render();
+      try {
+        await api.mailReply(app, msg.uid, m.reply);
+        toast(`Antwort an ${msg.from} gesendet`);
+        const row = m.inbox.value?.find((x) => x.uid === msg.uid);
+        if (row) row.answered = true;
+        m.reply = "";
+        m.open = null;
+      } catch (err) {
+        toast(errorText(err));
+      }
+      m.busy = null;
+      return render();
+    }
     if (action === "mail-toggle") {
       if (m.sel.has(el.dataset.id)) m.sel.delete(el.dataset.id); else m.sel.add(el.dataset.id);
       return render();
@@ -124,9 +215,10 @@ export function createMail({ S, render, toast, errorText }) {
   // typing: keep the draft without re-rendering (the fields keep their own value and focus)
   function onInput(e) {
     const name = e.target.name;
-    if (name !== "mail-subject" && name !== "mail-text") return false;
+    if (name !== "mail-subject" && name !== "mail-text" && name !== "mail-reply") return false;
     const a = { id: e.target.dataset.app };
     const m = st(a);
+    if (name === "mail-reply") { m.reply = e.target.value; return true; }
     if (name === "mail-subject") m.subject = e.target.value; else m.text = e.target.value;
     save(a);
     return true;
