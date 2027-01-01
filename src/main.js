@@ -12,6 +12,7 @@ import { formatZurich, isPlaceholder } from "./social/validate.js";
 import { createQnh } from "./qnh/ui.js";
 import { qnhReady } from "./qnh/data.js";
 import { createStore } from "./store/ui.js";
+import { createMail } from "./mail/ui.js";
 import { createStudio } from "./studio/ui.js";
 import { createFinance } from "./finance/ui.js";
 import { createLeitstand } from "./leitstand/ui.js";
@@ -26,7 +27,7 @@ import { FOCUS_RELOAD_MS } from "./refresh.js";
 import { briefingTime, buildAgenda, isoWeek, laneForDate, urgentDraft, urgentOnly } from "./today.js";
 
 const TREND_RANGES = [[30, "30 Tage"], [91, "3 Monate"], [182, "6 Monate"], [365, "1 Jahr"]];
-const TAB_LABELS = { overview: "Übersicht", store: "Store & Builds", roadmap: "Roadmap", trend: "Verlauf", feedback: "Feedback", errors: "Fehler", beta: "Beta", verify: "Verifizierung", reports: "Meldungen" };
+const TAB_LABELS = { overview: "Übersicht", store: "Store & Builds", roadmap: "Roadmap", trend: "Verlauf", feedback: "Feedback", errors: "Fehler", beta: "Beta", verify: "Verifizierung", reports: "Meldungen", mail: "E-Mail" };
 const ERROR_DAYS = [1, 7, 30];
 
 // Photos by Jürg Umbricht (@exploring_the_skies), retouched and published on flydownwind.ch with his OK.
@@ -60,6 +61,7 @@ const root = document.getElementById("app");
 const SCOPES = [{ id: "qnh", name: "QNH", color: "#0B7285" }, ...[...APPS, ...BRANDS].map((a) => ({ id: a.id, name: a.name, color: a.color }))];
 const qnh = createQnh({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: SCOPES });
 const store = createStore({ S, render: () => render(), toast: (t) => toast(t), errorText });
+const mail = createMail({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const social = createSocial({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, appName: (id) => appById(id)?.name ?? id,
   appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id),
   // Social is «Strategie & Intelligence» (25.12.2026): its Planung and Prognose come from the studio
@@ -176,6 +178,7 @@ function ensureData(force = false) {
   if (S.tab === "feedback") load(a, "feedback", () => api.feedback(a), force);
   if (S.tab === "errors") load(a, `errors${S.errorDays}`, () => api.errors(a, S.errorDays), force);
   if (S.tab === "beta") load(a, "beta", () => api.betaSignups(a), force);
+  if (S.tab === "mail") mail.load(a, force);
 }
 
 // #  #social  #downwind  #downwind/feedback
@@ -439,6 +442,7 @@ function view() {
   if (S.tab === "beta") return betaView(a);
   if (S.tab === "verify") return verifyView(a);
   if (S.tab === "reports") return reportsView(a);
+  if (S.tab === "mail") return mail.view(a);
   return "";
 }
 
@@ -1137,6 +1141,7 @@ root.addEventListener("input", (e) => {
     return refreshPalette();
   }
   if (finance.onInput(e)) return;
+  if (mail.onInput(e)) return;
   if (shop.onInput(e)) return;
   if (studio.onInput(e)) return;
   social.onInput(e);
@@ -1203,6 +1208,7 @@ root.addEventListener("click", async (e) => {
   if (action.startsWith("leit-")) return leitstand.onClick(action, el, e);
   if (/^(rm|hg)-/.test(action)) return qnh.onClick(action, el);
   if (action.startsWith("store-")) return store.onClick(el, APPS);
+  if (action.startsWith("mail-")) return mail.onClick(action, el);
   if (action.startsWith("fin-")) return finance.onClick(action, el);
   if (action.startsWith("shop-")) return shop.onClick(action, el);
   if (action.startsWith("clubs-")) return clubs.onClick(action, el);

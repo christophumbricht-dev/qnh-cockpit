@@ -10,7 +10,7 @@ export const APPS = [
     logo: "/logos/downwind.svg", // app icon (public/logos)
     url: import.meta.env.VITE_DOWNWIND_SUPABASE_URL,
     anonKey: import.meta.env.VITE_DOWNWIND_SUPABASE_ANON_KEY,
-    tabs: ["trend", "feedback", "errors", "beta", "verify", "reports"],
+    tabs: ["trend", "feedback", "errors", "beta", "verify", "reports", "mail"],
     // progress bar on "Heute" and the app page
     goal: { key: "pilots", target: 50, label: "Beta-Ziel", unit: "Piloten" },
     // tab "Store & Builds": App Store Connect (bundle ID) and Codemagic (part of the Codemagic app name)

@@ -493,6 +493,16 @@ h3.group { font: 500 13px/1 var(--display); letter-spacing: 0.12em; text-transfo
 .st-pill.alert { background: var(--alert-soft); color: var(--alert); }
 .store-facts { display: grid; gap: 8px; margin: 14px 0 0; }
 .launch-card { margin-bottom: 16px; }
+.mail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.mail-grid h3 { margin: 0 0 10px; }
+.mail-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.mail-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.mail-row input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.mail-grid .field { display: grid; gap: 4px; margin-top: 12px; }
+.mail-grid .field input { font: inherit; font-weight: 400; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+.mail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mail-preview { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.mail-preview pre { white-space: pre-wrap; font: inherit; margin: 0; }
 .launch-card h3 { margin: 0 0 10px; }
 .launch-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; }
 .launch-box { display: grid; gap: 4px; align-content: start; }

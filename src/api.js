@@ -148,6 +148,20 @@ export async function pilots(app) {
   return data;
 }
 
+// e-mails to pilots (Edge Function admin-mail of the app, admins only; sending only through hello@flydownwind.ch)
+async function mailCall(app, body) {
+  const { data, error } = await client(app).functions.invoke("admin-mail", { body });
+  if (error) {
+    if (error.context?.status === 404) throw new Error("Die Funktion admin-mail ist noch nicht installiert (Anleitung: docs/mail.md).");
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? error.message);
+  }
+  return data;
+}
+export const mailList = (app) => (DEMO ? demo.mailList() : mailCall(app, { op: "list" }));
+export const mailTest = (app, subject, text) => (DEMO ? demo.mailTest() : mailCall(app, { op: "test", subject, text }));
+export const mailSend = (app, subject, text, to) => (DEMO ? demo.mailSend(to) : mailCall(app, { op: "send", subject, text, to }));
+
 export async function reports(app) {
   if (DEMO) return demo.reports();
   return (await invoke(app, "moderate", { op: "list" })).reports ?? [];

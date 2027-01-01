@@ -26,6 +26,16 @@ export const stats = () => delay({
   beta_new: betaRows.filter((b) => b.status === "new").length, beta_total: betaRows.length,
   feedback_new: fb.filter((f) => f.status === "new").length, errors_24h: 14, errors_7d: 18,
 });
+const mailPeople = [
+  { id: "m1", name: "Anna Muster", email: "anna@example.ch", iphone: true, flights: 12, since: "2026-10-07T10:00:00Z" },
+  { id: "m2", name: "Luca ‚LIMA‘ Rossi", email: "luca@example.ch", iphone: true, flights: 3, since: "2026-10-12T10:00:00Z" },
+  { id: "m3", name: "Claire Dubois", email: "claire@example.ch", iphone: true, flights: 0, since: "2026-11-05T10:00:00Z" },
+  { id: "m4", name: "Reto Keller", email: "reto@example.ch", iphone: false, flights: 5, since: "2026-12-17T10:00:00Z" },
+];
+export const mailList = () => delay({ configured: true, from: "Downwind <hello@flydownwind.ch>", recipients: mailPeople });
+export const mailTest = () => delay({ ok: true, to: "christoph@setqnh.ch" });
+export const mailSend = (to) => delay({ results: to.map((id) => ({ id, ok: true })) });
+
 export function pilots() {
   const news = [0, 3, 2, 5, 1, 4, 6, 2, 0, 1, 3, 1, 0, 2];   // today first
   const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), new: news[i] ?? 0 })).reverse();
