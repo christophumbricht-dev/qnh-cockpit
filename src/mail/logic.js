@@ -2,6 +2,10 @@
 
 export const STORE_URL = "https://apps.apple.com/ch/app/downwind-fly-log-share/id6819140792";
 
+// Drafts saved before the link texts (1.1.2027) carry the bare App Store address on a line of its own: turn it into the link.
+export const upgradeDraft = (text) => (text ?? "").replace(/^[ \t]*https:\/\/apps\.apple\.com\/ch\/app\/downwind-fly-log-share\/id6819140792[ \t]*$/gm,
+  () => (/Bonjour|Merci/.test(text) ? `[Télécharger Downwind sur l'App Store](${STORE_URL})` : `[Downwind im App Store laden](${STORE_URL})`));
+
 // Ready texts (Christoph 1.1.2027: launch mail in German and French, a note for Android users).
 export const TEMPLATES = [
   { id: "start-de", label: "App-Start (Deutsch)", subject: "Downwind ist im App Store", text:

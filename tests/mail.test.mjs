@@ -47,3 +47,11 @@ it("links: [Text](url) as link in HTML, «Text: url» in plain text", async () =
   assert.match(h, /<a href="https:\/\/flydownwind\.ch"[^>]*>https:\/\/flydownwind\.ch<\/a>/);
   assert.doesNotMatch(htmlMail('[x](javascript:alert(1))'), /<a /);
 });
+
+it("upgradeDraft turns the bare App Store line of an old draft into the link", async () => {
+  const { upgradeDraft, STORE_URL } = await import("../src/mail/logic.js");
+  assert.equal(upgradeDraft(`Hallo\ngratis:\n${STORE_URL}\nSo`), `Hallo\ngratis:\n[Downwind im App Store laden](${STORE_URL})\nSo`);
+  assert.match(upgradeDraft(`Bonjour\n${STORE_URL}`), /\[Télécharger Downwind sur l'App Store\]/);
+  assert.equal(upgradeDraft(`siehe ${STORE_URL} hier`), `siehe ${STORE_URL} hier`);
+  assert.equal(upgradeDraft(undefined), "");
+});

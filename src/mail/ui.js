@@ -3,7 +3,7 @@
 import { esc, num, relTime } from "../format.js";
 import * as api from "../api.js";
 import { APPS } from "../apps.js";
-import { TEMPLATES, htmlMail, personalize, pick, resultRows, sendBlocker } from "./logic.js";
+import { TEMPLATES, htmlMail, personalize, pick, resultRows, sendBlocker, upgradeDraft } from "./logic.js";
 
 // htmlMail escapes the text itself, so its body can go straight into the page.
 const mailBody = (text) => htmlMail(text).replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/g, "");
@@ -16,7 +16,7 @@ export function createMail({ S, render, toast, errorText }) {
   const st = (a) => (S.mail[a.id] ??= (() => {
     let draft = {};
     try { draft = JSON.parse(localStorage.getItem(DRAFT(a)) ?? "{}"); } catch { /* no draft */ }
-    return { value: null, loading: false, error: null, sel: new Set(), subject: draft.subject ?? "", text: draft.text ?? "", busy: null, results: null, preview: false,
+    return { value: null, loading: false, error: null, sel: new Set(), subject: draft.subject ?? "", text: upgradeDraft(draft.text), busy: null, results: null, preview: false,
       mode: "write", inbox: { value: null, loading: false, error: null }, open: null, reply: "" };
   })());
   const save = (a) => { const m = st(a); try { localStorage.setItem(DRAFT(a), JSON.stringify({ subject: m.subject, text: m.text })); } catch { /* private mode */ } };
