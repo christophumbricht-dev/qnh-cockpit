@@ -33,11 +33,11 @@ async function login(email) {
   if (error) fail(error.message);
   console.log(`\nE-Mail an ${email} gesendet.`);
   console.log("Den Link in der E-Mail NICHT anklicken, sondern: Rechtsklick → «Link-Adresse kopieren» und hier einfügen.");
-  console.log("(Steht ein 6-stelliger Code in der E-Mail, kannst du auch den eingeben.)\n");
+  console.log("(Steht ein Code mit 6 bis 8 Ziffern in der E-Mail, kannst du auch den eingeben.)\n");
   const answer = (await rl.question("Link oder Code: ")).trim();
   rl.close();
   let result;
-  if (/^\d{6}$/.test(answer)) {
+  if (/^\d{6,8}$/.test(answer)) {
     result = await sb.auth.verifyOtp({ email, token: answer, type: "email" });
   } else {
     let u;

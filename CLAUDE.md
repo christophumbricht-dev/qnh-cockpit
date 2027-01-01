@@ -5,7 +5,7 @@ Internal dashboard of QNH GmbH (owner: Christoph Umbricht) for all its apps. Tal
 ## How it works
 
 - Vite + vanilla JS, static web app (no server of its own). `npm run dev` (port 5185), `npm run build`, `npm test`.
-- Per app, the cockpit signs in to that app's **own Supabase project** with Christoph's normal app account (6-digit e-mail code, `shouldCreateUser: false`). Sessions are stored per app (`storageKey: qnh-cockpit-<app>`).
+- Per app, the cockpit signs in to that app's **own Supabase project** with Christoph's normal app account (6 to 8 digit e-mail code, `shouldCreateUser: false`). Sessions are stored per app (`storageKey: qnh-cockpit-<app>`).
 - All data comes from the app's **admin functions**, which check `is_admin()` in the database. The cockpit only knows public URLs and anon keys (`.env`, see `.env.example`). **Never add a service_role / secret key** — the cockpit runs in the browser.
 - `?demo` in the URL shows invented sample data (`src/demo.js`) without signing in — use it for layout work and screenshots.
 

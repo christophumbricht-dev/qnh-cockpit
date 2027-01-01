@@ -819,7 +819,7 @@ function loginForm(a, neutral = false) {
     return `<form class="login" data-form="verify-code" data-app="${a.id}">
       <p>E-Mail an <b>${esc(l.email)}</b> gesendet. ${a.id === QNH.id ? "Klick auf den Link in der E-Mail – am besten in diesem Browser. Steht ein Code drin, kannst du ihn auch hier eingeben." : `Gib den Code aus der Anmelde-E-Mail${neutral ? "" : ` von ${esc(a.name)}`} ein.`}</p>
       <div class="row">
-        <input name="code-${a.id}" inputmode="numeric" autocomplete="one-time-code" placeholder="6-stelliger Code" required maxlength="10" />
+        <input name="code-${a.id}" inputmode="numeric" autocomplete="one-time-code" placeholder="Code aus der E-Mail (6 bis 8 Ziffern)" required maxlength="10" />
         <button class="btn" ${l.busy ? "disabled" : ""}>Anmelden</button>
       </div>
       <button type="button" class="link" data-action="change-email" data-app="${a.id}">Andere E-Mail</button>
