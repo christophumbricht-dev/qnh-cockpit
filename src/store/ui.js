@@ -42,6 +42,9 @@ const CM_STATE = {
   publishing: ["Lädt hoch", "info"], finishing: ["Schliesst ab", "info"], finished: ["Erfolgreich", "ok"], warning: ["Mit Warnungen", "info"],
   failed: ["Fehlgeschlagen", "alert"], timeout: ["Zeitüberschreitung", "alert"], canceled: ["Abgebrochen", "muted"], skipped: ["Übersprungen", "muted"],
 };
+// TestFlight: the external state «ready for beta review» only means the build was never sent to external testers;
+// then the internal state (in TestFlight for the team) says more
+const betaOf = (b) => (!b.external || b.external === "READY_FOR_BETA_SUBMISSION" ? b.internal ?? b.external : b.external);
 const state = (map, s) => map[s] ?? [String(s ?? "–").replaceAll("_", " ").toLowerCase(), "muted"];
 const pill = ([label, tone]) => `<span class="st-pill ${tone}">${esc(label)}</span>`;
 const stars = (n) => `<span class="stars" aria-label="${n} von 5 Sternen">${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}</span>`;
@@ -104,7 +107,7 @@ export function createStore({ S, render, toast, errorText }) {
     return out;
   }
 
-  function view(a) {
+  function view(a, pilots) {
     const st = S.store;
     if (!st.value) {
       if (st.error) return `<section class="card"><p class="error">${esc(errorText(st.error))}</p><button class="btn" data-action="store-refresh">Nochmals versuchen</button></section>`;
@@ -119,10 +122,12 @@ export function createStore({ S, render, toast, errorText }) {
     const errors = (s.errors ?? []).length ? `<ul class="store-errors">${s.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : "";
 
     const v = s.versions?.[0];
+    // live = the public App Store lookup finds the app (it has no rating until someone rates it) or Apple says it is for sale
+    const live = Boolean(s.store) || ["READY_FOR_SALE", "READY_FOR_DISTRIBUTION"].includes(v?.state);
     const storeCard = `<section class="card store-card"><h3>App Store</h3>
       ${v ? `<p class="store-big">Version ${esc(v.version)}</p>${pill(state(VERSION_STATE, v.state))}` : `<p class="muted">${conf.asc ? "Noch keine App-Store-Version angelegt." : "Ohne Schlüssel unbekannt."}</p>`}
       <dl class="store-facts">
-        <div><dt>Bewertung</dt><dd>${s.store?.rating ? `${stars(s.store.rating)} ${num(Math.round(s.store.rating * 10) / 10)} · ${num(s.store.ratings)}` : "noch nicht im App Store"}</dd></div>
+        <div><dt>Bewertung</dt><dd>${s.store?.rating ? `${stars(s.store.rating)} ${num(Math.round(s.store.rating * 10) / 10)} · ${num(s.store.ratings)}` : live ? "noch keine Bewertungen" : "noch nicht im App Store"}</dd></div>
         ${s.testers != null ? `<div><dt>TestFlight-Tester</dt><dd>${num(s.testers)}</dd></div>` : ""}
         ${s.store?.version ? `<div><dt>Live-Version</dt><dd>${esc(s.store.version)}</dd></div>` : ""}
       </dl>
@@ -132,7 +137,7 @@ export function createStore({ S, render, toast, errorText }) {
     const builds = s.builds ?? [];
     const tfCard = `<section class="card store-card"><h3>TestFlight</h3>
       ${builds.length ? `<ul class="store-list">${builds.map((b) => {
-        const st2 = b.processing === "VALID" ? state(BETA_STATE, b.external ?? b.internal) : b.processing === "PROCESSING" ? BETA_STATE.PROCESSING : ["Verarbeitung fehlgeschlagen", "alert"];
+        const st2 = b.processing === "VALID" ? state(BETA_STATE, betaOf(b)) : b.processing === "PROCESSING" ? BETA_STATE.PROCESSING : ["Verarbeitung fehlgeschlagen", "alert"];
         return `<li${b.expired ? ' class="faded"' : ""}><div><b>${esc(b.version ?? "")}</b> <span class="muted">(${esc(b.build)})</span><br><span class="muted small">hochgeladen ${esc(relTime(b.uploaded))}</span></div>${pill(b.expired ? BETA_STATE.EXPIRED : st2)}</li>`;
       }).join("")}</ul>` : `<p class="muted">${conf.asc ? "Keine Builds." : "Ohne Schlüssel unbekannt."}</p>`}
     </section>`;
@@ -150,11 +155,12 @@ export function createStore({ S, render, toast, errorText }) {
     const revCard = reviews === undefined ? "" : `<section class="card"><h3>Bewertungen mit Text</h3>
       ${reviews.length ? `<ul class="store-reviews">${reviews.map((r) => `<li>${stars(r.rating)} <b>${esc(r.title)}</b>
         <p>${esc(r.body)}</p><span class="muted small">${esc(r.nick)} · ${esc(r.territory)} · ${esc(relTime(r.date))}</span></li>`).join("")}</ul>`
-        : `<p class="muted">Noch keine – sie erscheinen hier, sobald die App im App Store ist.</p>`}
+        : `<p class="muted">${live ? "Noch keine Bewertungen mit Text." : "Noch keine, sie erscheinen hier, sobald die App im App Store ist."}</p>`}
     </section>`;
 
-    return `${head}${setup}${errors}<div class="store-grid">${storeCard}${tfCard}${cmCard}</div>${revCard}
-      <p class="hint">Nur lesen – Einreichen und Freigeben machst du weiterhin in App Store Connect. Downloads und Piloten stehen in der Übersicht.</p>`;
+    const launch = a.pilots || a.store?.launched ? launchCard(a, pilots) : "";
+    return `${head}${setup}${errors}${launch}<div class="store-grid">${storeCard}${tfCard}${cmCard}</div>${revCard}
+      <p class="hint">Nur lesen – Einreichen und Freigeben machst du weiterhin in App Store Connect. Downloads und Piloten stehen auch in der Übersicht.</p>`;
   }
 
   // card «Seit dem Start» on the app overview: downloads (App Store) and registered pilots (pilots = S.data entry of admin-pilots)
@@ -175,7 +181,7 @@ export function createStore({ S, render, toast, errorText }) {
       ${p ? `<span class="launch-num">${num(p.total)}</span>
         <span class="tile-sub">heute ${sign(p.today)} · 7 Tage ${sign(p.last_7d)} · ohne ${num(p.test_hidden)} Testkonten</span>`
         : pilots?.error ? `<span class="launch-num muted">–</span><p class="error small">${esc(errorText(pilots.error))}</p>`
-        : `<span class="launch-num muted">–</span><p class="muted small">Lädt …</p>`}
+        : `<span class="launch-num muted">–</span><p class="muted small">${pilots ? "Lädt …" : "Für die Piloten in der Übersicht bei Downwind anmelden."}</p>`}
     </div>`;
 
     const rows = launchRows(dl, p, 14);

@@ -152,7 +152,7 @@ function ensureData(force = false) {
     if (a.tabs.includes("verify")) load(a, "verify", () => api.verificationQueue(a), force);
     if (a.tabs.includes("reports")) load(a, "reports", () => api.reports(a), force);
     if (S.tab === "apps" || (S.tab === "overview" && a.id === S.appId)) load(a, "trend30", () => api.timeseries(a, 30), force);
-    if (a.pilots && S.tab === "overview" && a.id === S.appId) load(a, "pilots", () => api.pilots(a), force);
+    if (a.pilots && (S.tab === "overview" || S.tab === "store") && a.id === S.appId) load(a, "pilots", () => api.pilots(a), force);
   }
   if (socialConfigured() && (api.DEMO || S.users[QNH.id])) social.load(force);
   if (qnhReady() && (api.DEMO || S.users[QNH.id])) {
@@ -427,7 +427,7 @@ function view() {
   if (S.tab === "finance") return api.DEMO || S.users[QNH.id] ? finance.view() : `<p class="note">Für die Finanzen bei QNH Core anmelden (Seite «Für dich»).</p>`;
   const a = app();
   if (S.tab === "roadmap") return qnh.roadmapView(a.id);
-  if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Für dich»).</p>`;
+  if (S.tab === "store") return api.DEMO || S.users[QNH.id] ? store.view(a, S.data[`${a.id}:pilots`]) : `<p class="note">Für Store & Builds bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (a.core) return api.DEMO || S.users[QNH.id] ? core(a).view() : `<p class="note">Für ${esc(a.name)} bei QNH Core anmelden (Seite «Für dich»).</p>`;
   if (a.offline) return `<section class="card calm-card">${icon("plane", "calm-icon")}<div><h2>${esc(a.offlineTitle ?? "Offline-App")}</h2><p class="muted">${esc(a.note)}</p></div></section>`;
   if (!api.configured(a)) return `<p class="note">Supabase-Adresse und Schlüssel fehlen in <code>.env</code>.</p>`;
