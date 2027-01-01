@@ -36,3 +36,14 @@ describe("mail", () => {
     }
   });
 });
+
+it("links: [Text](url) as link in HTML, «Text: url» in plain text", async () => {
+  const { htmlMail, plainLinks } = await import("../src/mail/logic.js");
+  const t = "Hallo <du>\n[Downwind laden](https://apps.apple.com/ch/app/x?a=1&b=2) oder https://flydownwind.ch";
+  assert.equal(plainLinks(t), "Hallo <du>\nDownwind laden: https://apps.apple.com/ch/app/x?a=1&b=2 oder https://flydownwind.ch");
+  const h = htmlMail(t);
+  assert.match(h, /Hallo &lt;du&gt;<br>/);
+  assert.match(h, /<a href="https:\/\/apps\.apple\.com\/ch\/app\/x\?a=1&amp;b=2"[^>]*>Downwind laden<\/a>/);
+  assert.match(h, /<a href="https:\/\/flydownwind\.ch"[^>]*>https:\/\/flydownwind\.ch<\/a>/);
+  assert.doesNotMatch(htmlMail('[x](javascript:alert(1))'), /<a /);
+});

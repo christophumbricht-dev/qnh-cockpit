@@ -8,7 +8,7 @@ export const TEMPLATES = [
 `Hallo {vorname}
 
 Danke, dass du Downwind getestet hast. Seit dem 1. Januar ist die App im Schweizer App Store, gratis:
-${STORE_URL}
+[Downwind im App Store laden](${STORE_URL})
 
 So wechselst du:
 1. App aus dem App Store laden. Sie ersetzt die TestFlight-Fassung auf deinem iPhone.
@@ -24,7 +24,7 @@ Christoph` },
 `Bonjour {vorname}
 
 Merci d'avoir testé Downwind. Depuis le 1er janvier, l'app est disponible gratuitement sur l'App Store suisse :
-${STORE_URL}
+[Télécharger Downwind sur l'App Store](${STORE_URL})
 
 Pour passer à la nouvelle version :
 1. Télécharge l'app depuis l'App Store. Elle remplace la version TestFlight sur ton iPhone.
@@ -74,3 +74,23 @@ export function resultRows(list, results) {
   const byId = new Map(list.map((r) => [r.id, r]));
   return (results ?? []).map((x) => ({ ...x, name: byId.get(x.id)?.name || byId.get(x.id)?.email || "?", email: byId.get(x.id)?.email ?? "" }));
 }
+
+// Links: «[Text](https://…)» in the text. The HTML part shows only the text as a link,
+// the plain part «Text: https://…». Bare https:// addresses become links too.
+const LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,2000})\)/g;
+const BARE = /(^|[\s(])(https?:\/\/[^\s<>()"]{1,2000})/g;
+const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const plainLinks = (text) => text.replace(LINK, "$1: $2");
+export function htmlMail(text) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(LINK)) {
+    parts.push(bare(escHtml(text.slice(last, m.index))));
+    parts.push(`<a href="${escHtml(m[2])}" style="color:#1098AD;font-weight:600">${escHtml(m[1])}</a>`);
+    last = (m.index ?? 0) + m[0].length;
+  }
+  parts.push(bare(escHtml(text.slice(last))));
+  const body = parts.join("").replace(/\n/g, "<br>\n");
+  return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#102A43">${body}</body></html>`;
+}
+const bare = (html) => html.replace(BARE, (_, pre, url) => `${pre}<a href="${url}" style="color:#1098AD">${url}</a>`);

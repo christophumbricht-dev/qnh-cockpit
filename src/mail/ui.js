@@ -3,8 +3,12 @@
 import { esc, num, relTime } from "../format.js";
 import * as api from "../api.js";
 import { APPS } from "../apps.js";
-import { TEMPLATES, personalize, pick, resultRows, sendBlocker } from "./logic.js";
+import { TEMPLATES, htmlMail, personalize, pick, resultRows, sendBlocker } from "./logic.js";
 
+// htmlMail escapes the text itself, so its body can go straight into the page.
+const mailBody = (text) => htmlMail(text).replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/g, "");
+// Incoming mails: escaped first, then https:// addresses become links that open in a new tab.
+const linkify = (html) => html.replace(/https?:\/\/[^\s<>"]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 const DRAFT = (a) => `qnh-mail-draft-${a.id}`;
 
 export function createMail({ S, render, toast, errorText }) {
@@ -84,10 +88,11 @@ export function createMail({ S, render, toast, errorText }) {
       detail = `<section class="card mail-open">${o.loading ? `<p class="muted loading">Öffnet …</p>` : o.error ? `<p class="error">${esc(errorText(o.error))}</p>` : `
         <p class="muted small">${esc(msg.fromName ? `${msg.fromName} <${msg.from}>` : msg.from)} · ${esc(relTime(msg.date))}</p>
         <h3>${esc(msg.subject || "(ohne Betreff)")}</h3>
-        <pre class="mail-body">${esc(msg.text)}</pre>
+        <div class="mail-body">${linkify(esc(msg.text))}</div>
         <label class="field"><span>Antwort</span><textarea name="mail-reply" data-app="${a.id}" rows="6">${esc(m.reply)}</textarea></label>
         <p class="hint">Geht an ${esc(msg.from)}, mit «Re:» und der Originalmail darunter.</p>
         <div class="mail-actions"><button class="btn ghost" data-action="mail-close" data-app="${a.id}">Schliessen</button>
+          <button class="btn ghost danger" data-action="mail-delete" data-app="${a.id}"${m.busy ? " disabled" : ""}>${m.busy === "delete" ? "Löscht …" : "Löschen"}</button>
           <button class="btn" data-action="mail-reply" data-app="${a.id}"${m.busy ? " disabled" : ""}>${m.busy === "reply" ? "Sendet …" : "Antworten"}</button></div>`}
       </section>`;
     }
@@ -125,14 +130,14 @@ export function createMail({ S, render, toast, errorText }) {
         <div class="chips">${TEMPLATES.map((t) => `<button class="chip" data-action="mail-template" data-app="${a.id}" data-value="${t.id}">${esc(t.label)}</button>`).join("")}</div>
         <label class="field"><span>Betreff</span><input name="mail-subject" data-app="${a.id}" maxlength="200" value="${esc(m.subject)}" /></label>
         <label class="field"><span>Text</span><textarea name="mail-text" data-app="${a.id}" rows="14">${esc(m.text)}</textarea></label>
-        <p class="hint"><code>{vorname}</code> wird durch den Vornamen ersetzt. Jede Person bekommt eine eigene Mail und sieht die anderen nicht.</p>
+        <p class="hint"><code>{vorname}</code> wird durch den Vornamen ersetzt. Link: <code>[Text](https://…)</code> zeigt nur den Text als Link. Jede Person bekommt eine eigene Mail und sieht die anderen nicht.</p>
         <div class="mail-actions">
           <button class="btn ghost" data-action="mail-preview" data-app="${a.id}">${m.preview ? "Vorschau schliessen" : "Vorschau"}</button>
           <button class="btn ghost" data-action="mail-test" data-app="${a.id}"${m.busy || !v.configured ? " disabled" : ""}>${m.busy === "test" ? "Sendet …" : "Test an mich"}</button>
           <button class="btn" data-action="mail-send" data-app="${a.id}"${m.busy || blocker || !v.configured ? " disabled" : ""}>${m.busy === "send" ? "Sendet …" : `An ${num(m.sel.size)} senden`}</button>
         </div>
         ${blocker && v.configured ? `<p class="muted small">${esc(blocker)}</p>` : ""}
-        ${m.preview ? `<div class="mail-preview"><p class="muted small">So sieht es ${sample ? `für ${esc(sample.name || sample.email)}` : ""} aus:</p><p><b>${esc(m.subject)}</b></p><pre>${esc(personalize(m.text, sample?.name ?? ""))}</pre></div>` : ""}
+        ${m.preview ? `<div class="mail-preview"><p class="muted small">So sieht es ${sample ? `für ${esc(sample.name || sample.email)}` : ""} aus:</p><p><b>${esc(m.subject)}</b></p><div class="mail-html">${mailBody(personalize(m.text, sample?.name ?? ""))}</div></div>` : ""}
       </section>
     </div>`;
   }
@@ -151,6 +156,22 @@ export function createMail({ S, render, toast, errorText }) {
     if (action === "mail-inbox-reload") return loadInbox(app, true);
     if (action === "mail-open") return openMessage(app, Number(el.dataset.id));
     if (action === "mail-close") { m.open = null; return render(); }
+    if (action === "mail-delete") {
+      const msg = m.open?.message;
+      if (!msg || !confirm(`Mail von ${msg.fromName || msg.from} in den Papierkorb legen?`)) return;
+      m.busy = "delete";
+      render();
+      try {
+        await api.mailDelete(app, msg.uid);
+        if (m.inbox.value) m.inbox.value = m.inbox.value.filter((x) => x.uid !== msg.uid);
+        m.open = null;
+        toast("In den Papierkorb gelegt");
+      } catch (err) {
+        toast(errorText(err));
+      }
+      m.busy = null;
+      return render();
+    }
     if (action === "mail-reply") {
       const msg = m.open?.message;
       if (!msg || !m.reply.trim()) return toast("Antwort ist leer");

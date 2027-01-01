@@ -502,10 +502,12 @@ h3.group { font: 500 13px/1 var(--display); letter-spacing: 0.12em; text-transfo
 .mail-grid .field input { font: inherit; font-weight: 400; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
 .mail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .mail-modes { margin-bottom: 14px; }
+.btn.danger { color: var(--alert); }
 .mail-inbox li { cursor: pointer; }
 .mail-inbox li.unread b::before { content: "● "; color: var(--brand); }
 .mail-inbox li.on { background: var(--surface-2); }
-.mail-body { white-space: pre-wrap; font: inherit; margin: 10px 0 0; max-height: 50vh; overflow: auto; }
+.mail-body { white-space: pre-wrap; margin: 10px 0 0; max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
+.mail-html { background: #fff; color: #102A43; border-radius: 8px; padding: 14px; overflow-wrap: anywhere; }
 .mail-preview { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .mail-preview pre { white-space: pre-wrap; font: inherit; margin: 0; }
 .launch-card h3 { margin: 0 0 10px; }
