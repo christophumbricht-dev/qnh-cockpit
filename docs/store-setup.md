@@ -77,4 +77,38 @@ Ab jetzt zeigt das Cockpit im Reiter **Downwind → Store & Builds** schon die �
 
 - Das Cockpit fragt Apple höchstens alle 10 Minuten automatisch (oder wenn du «Aktualisieren» klickst).
 - Wenn die App auf das QNH-GmbH-Konto umzieht (Januar 2027), braucht es einen **neuen** API-Schlüssel aus dem neuen Konto: Teil 2 und Teil 4 wiederholen, den alten Schlüssel in App Store Connect widerrufen.
-- Download-Zahlen (Verkaufsberichte) kommen in einer späteren Version.
+- Downloads und angemeldete Piloten stehen seit dem 1.1.2027 in **Downwind → Übersicht**, Karte «Seit dem Start» (Teil 6 und 7).
+
+---
+
+## Teil 6 – Downloads (Verkaufsberichte von Apple)
+
+Die Karte zeigt «Noch nicht verbunden», bis das hier erledigt ist. Dauer etwa 5 Minuten.
+
+1. **appstoreconnect.apple.com** → **Zahlungen und Finanzberichte** (englisch «Payments and Financial Reports»).
+2. Oben links steht dein Name und darunter eine Zahl, meist 8 Ziffern, beginnend mit 8. Das ist die **Vendor-Nummer**.
+3. In Supabase (QNH Core → Edge Functions → Secrets) eintragen:
+
+   | Name | Wert |
+   |---|---|
+   | `ASC_VENDOR_NUMBER` | die Vendor-Nummer |
+
+4. Cockpit → Downwind → Übersicht, Seite neu laden. Steht jetzt eine Zahl bei «Downloads», bist du fertig.
+5. Steht dort «Der Schlüssel darf keine Verkaufsberichte lesen (403)»: Der bisherige Schlüssel hat nur die Rolle App-Manager. Dann einen **zweiten** Schlüssel anlegen (wie Teil 2, Name `QNH Cockpit Sales`, Zugriff **Sales**) und in Supabase eintragen:
+
+   | Name | Wert |
+   |---|---|
+   | `ASC_SALES_KEY_ID` | Schlüssel-ID des neuen Schlüssels |
+   | `ASC_SALES_PRIVATE_KEY` | Inhalt seiner `.p8`-Datei, wie in Teil 4 |
+
+   Die Issuer-ID bleibt dieselbe. Der alte Schlüssel bleibt für Builds und Bewertungen.
+
+Gut zu wissen: Apple rechnet in US-Tagen und liefert einen Tag erst etwa einen Tag später. Der jüngste Tag steht darum oft noch auf «offen». Gezählt werden Erstinstallationen, keine Updates und keine erneuten Downloads.
+
+## Teil 7 – Angemeldete Piloten
+
+Läuft über die Funktion `admin-pilots` im Downwind-Projekt (nur lesen, nur für Admins, gibt nur Zahlen heraus). Sie lässt die versteckten Testkonten (Tabelle `test_accounts`) und gesperrte Piloten weg. Es braucht keine Secrets. Steht im Cockpit «Funktion admin-pilots ist noch nicht installiert», im Ordner `C:\QNH\02_Apps\Downwind\app`:
+
+```
+npx.cmd supabase functions deploy admin-pilots --project-ref zjtezzimjqtcvvjkldlk
+```

@@ -26,6 +26,11 @@ export const stats = () => delay({
   beta_new: betaRows.filter((b) => b.status === "new").length, beta_total: betaRows.length,
   feedback_new: fb.filter((f) => f.status === "new").length, errors_24h: 14, errors_7d: 18,
 });
+export function pilots() {
+  const news = [0, 3, 2, 5, 1, 4, 6, 2, 0, 1, 3, 1, 0, 2];   // today first
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), new: news[i] ?? 0 })).reverse();
+  return delay({ total: 37, today: news[0], last_7d: news.slice(0, 7).reduce((a, b) => a + b, 0), banned: 0, test_hidden: 5, days });
+}
 export const feedback = () => delay(fb);
 export const errors = () => delay(errs);
 export const beta = () => delay(betaRows);

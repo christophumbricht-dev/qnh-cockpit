@@ -152,6 +152,7 @@ function ensureData(force = false) {
     if (a.tabs.includes("verify")) load(a, "verify", () => api.verificationQueue(a), force);
     if (a.tabs.includes("reports")) load(a, "reports", () => api.reports(a), force);
     if (S.tab === "apps" || (S.tab === "overview" && a.id === S.appId)) load(a, "trend30", () => api.timeseries(a, 30), force);
+    if (a.pilots && S.tab === "overview" && a.id === S.appId) load(a, "pilots", () => api.pilots(a), force);
   }
   if (socialConfigured() && (api.DEMO || S.users[QNH.id])) social.load(force);
   if (qnhReady() && (api.DEMO || S.users[QNH.id])) {
@@ -668,7 +669,8 @@ function appCard(a) {
 // ---- app page ------------------------------------------------------------------
 
 function appOverview(a) {
-  return block(`${a.id}:stats`, (s) => `${goalBar(a, s, true)}
+  const launch = a.pilots || a.store?.launched ? store.launchCard(a, S.data[`${a.id}:pilots`]) : "";
+  return block(`${a.id}:stats`, (s) => `${goalBar(a, s, true)}${launch}
     <div class="tiles">${a.stats.map((t) => tile(a, t, s)).join("")}</div>
     <p class="hint">Kurven: letzte 30 Tage. Mehr im Reiter <a href="#${a.id}/trend">Verlauf</a>.</p>`);
 }

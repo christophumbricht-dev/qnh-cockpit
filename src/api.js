@@ -136,6 +136,18 @@ async function invoke(app, fn, body) {
   return data;
 }
 
+// registered pilots without the hidden test accounts (Edge Function admin-pilots of the app, admins only)
+export async function pilots(app) {
+  if (DEMO) return demo.pilots();
+  const { data, error } = await client(app).functions.invoke("admin-pilots", { body: {} });
+  if (error) {
+    if (error.context?.status === 404) throw new Error("Die Funktion admin-pilots ist noch nicht installiert (Anleitung: docs/store-setup.md, Teil 7).");
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? error.message);
+  }
+  return data;
+}
+
 export async function reports(app) {
   if (DEMO) return demo.reports();
   return (await invoke(app, "moderate", { op: "list" })).reports ?? [];

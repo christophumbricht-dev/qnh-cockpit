@@ -1,5 +1,6 @@
 // App Store Connect + Codemagic status for the cockpit. Pure logic: all I/O goes through Deps.fetch,
 // so the tests can mock both APIs.
+import { downloads, msgOf } from "./sales.ts";
 
 export type AscKey = { issuer: string; keyId: string; privateKey: string };
 export type Deps = {
@@ -7,7 +8,10 @@ export type Deps = {
   now: () => Date;
   asc: AscKey | null;
   codemagicToken: string | null;
+  // Sales and Trends (downloads): vendor number and a key with the role Sales/Finance/Admin (else the main key is tried)
+  sales?: { vendor: string | null; key: AscKey | null };
 };
+export type Options = { since?: string | null };   // downloads from this day on (YYYY-MM-DD), none without
 
 const ASC = "https://api.appstoreconnect.apple.com";
 const enc = encodeURIComponent;
@@ -48,7 +52,7 @@ type Included = { type: string; id: string; attributes?: Record<string, unknown>
 const findIncluded = (list: Included[] | undefined, rel: { data?: { type: string; id: string } | null } | undefined) =>
   rel?.data ? list?.find((x) => x.type === rel.data!.type && x.id === rel.data!.id)?.attributes : undefined;
 
-export async function appStatus(deps: Deps, token: string | null, bundleId: string) {
+export async function appStatus(deps: Deps, token: string | null, bundleId: string, sales: { token: string | null; error: string | null; since: string | null } = { token: null, error: null, since: null }) {
   const out: Record<string, unknown> = { bundle_id: bundleId, errors: [] as string[] };
   const errors = out.errors as string[];
 
@@ -106,6 +110,14 @@ export async function appStatus(deps: Deps, token: string | null, bundleId: stri
   }));
   const t = ok(testers);
   if (t) out.testers = t.meta?.paging?.total ?? (t.data ?? []).length;
+
+  if (sales.since && deps.sales?.vendor) {
+    if (sales.error) out.downloads_error = sales.error;
+    else if (sales.token) {
+      try { out.downloads = await downloads(deps, sales.token, deps.sales.vendor, String(app.id), sales.since); }
+      catch (e) { out.downloads_error = msgOf(e); }
+    }
+  }
   return out;
 }
 
@@ -127,20 +139,30 @@ export async function codemagicBuilds(deps: Deps) {
 
 export const BUNDLE_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{2,154}$/;
 
-export async function storeStatus(deps: Deps, bundleIds: string[]) {
+export async function storeStatus(deps: Deps, bundleIds: string[], opts: Options = {}) {
   let token: string | null = null;
   let ascError: string | null = null;
   if (deps.asc) {
     try { token = await ascToken(deps.asc, deps.now()); } catch (e) { ascError = `App Store Connect: privater Schlüssel unlesbar (${msg(e)})`; }
   }
+  // downloads: own Sales key if there is one, else the main key (Apple answers 403 if its role is not enough)
+  const sales = { token: null as string | null, error: null as string | null, since: opts.since ?? null };
+  if (sales.since && deps.sales?.vendor) {
+    const key = deps.sales.key ?? deps.asc;
+    if (!key) sales.error = "Downloads: kein App-Store-Connect-Schlüssel";
+    else if (key === deps.asc) sales.token = token;
+    else {
+      try { sales.token = await ascToken(key, deps.now()); } catch (e) { sales.error = `Downloads: privater Schlüssel unlesbar (${msg(e)})`; }
+    }
+  }
   const [apps, codemagic] = await Promise.all([
-    Promise.all(bundleIds.map((b) => appStatus(deps, token, b))),
+    Promise.all(bundleIds.map((b) => appStatus(deps, token, b, sales))),
     deps.codemagicToken ? codemagicBuilds(deps).then((builds) => ({ builds }), (e) => ({ error: msg(e) })) : Promise.resolve(null),
   ]);
   if (ascError) for (const a of apps) (a.errors as string[]).unshift(ascError);
   return {
     fetched_at: deps.now().toISOString(),
-    configured: { asc: Boolean(deps.asc), codemagic: Boolean(deps.codemagicToken) },
+    configured: { asc: Boolean(deps.asc), codemagic: Boolean(deps.codemagicToken), sales: Boolean(deps.sales?.vendor && (deps.sales.key ?? deps.asc)) },
     apps: Object.fromEntries(apps.map((a) => [a.bundle_id as string, a])),
     codemagic,
   };

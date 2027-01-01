@@ -89,7 +89,7 @@ Deno.test("collects builds, versions, reviews and tester count", async () => {
   const { fn } = mockFetch(ascRoutes(auth));
   const out = await storeStatus(deps(fn, { asc: key }), [BUNDLE]);
   const app = out.apps[BUNDLE] as Record<string, any>;
-  assertEquals(out.configured, { asc: true, codemagic: false });
+  assertEquals(out.configured, { asc: true, codemagic: false, sales: false });
   assertEquals(out.codemagic, null);
   assertEquals(app.errors, []);
   assertEquals(app.name, "Downwind");
@@ -109,7 +109,7 @@ Deno.test("without keys only the public App Store rating is fetched", async () =
   const out = await storeStatus(deps(fn), [BUNDLE]);
   assertEquals(calls, ["https://itunes.apple.com/lookup"]);
   assertEquals((out.apps[BUNDLE] as any).store, { version: "1.2", rating: 4.7, ratings: 23, url: "https://apps.apple.com/ch/app/id1" });
-  assertEquals(out.configured, { asc: false, codemagic: false });
+  assertEquals(out.configured, { asc: false, codemagic: false, sales: false });
 });
 
 Deno.test("a missing review permission does not hide the builds", async () => {

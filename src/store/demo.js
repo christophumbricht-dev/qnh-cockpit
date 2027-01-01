@@ -1,5 +1,12 @@
 // ?demo: invented store status.
 const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const DL = [null, 14, 9, 22, 31, 18, 40, 12];   // yesterday first; null = Apple not done yet
+const demoDownloads = () => {
+  const days = DL.map((d, i) => ({ day: dayAgo(i + 1), downloads: d, redownloads: d == null ? null : 1, updates: 0 })).reverse();
+  const downloads = days.reduce((a, d) => a + (d.downloads ?? 0), 0);
+  return { since: days[0].day, total: { downloads, redownloads: 7, updates: 0 }, days, months: [] };
+};
 
 export function demoStatus(bundleIds) {
   const apps = Object.fromEntries(bundleIds.map((b) => [b, {
@@ -12,10 +19,11 @@ export function demoStatus(bundleIds) {
       { version: "0.7", build: "44", uploaded: ago(24 * 40), processing: "VALID", expired: true, internal: "EXPIRED", external: "EXPIRED" },
     ],
     reviews: [],
+    downloads: demoDownloads(),
   }]));
   return new Promise((r) => setTimeout(() => r({
     fetched_at: new Date().toISOString(),
-    configured: { asc: true, codemagic: true },
+    configured: { asc: true, codemagic: true, sales: true },
     apps,
     codemagic: { builds: [
       { id: "c3", app: "downwind", workflow: "ios-release", status: "finished", branch: "main", index: 58, started: ago(3.5), finished: ago(3.2), message: "Logbuch: Export als CSV", url: "https://codemagic.io/apps" },

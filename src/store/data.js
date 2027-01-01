@@ -4,9 +4,11 @@ import { DEMO, client } from "../api.js";
 import { QNH } from "../apps.js";
 import { demoStatus } from "./demo.js";
 
-export async function loadStoreStatus(bundleIds) {
+// downloadsSince: App Store downloads from that day on (YYYY-MM-DD), null = none
+export async function loadStoreStatus(bundleIds, downloadsSince = null) {
   if (DEMO) return demoStatus(bundleIds);
-  const { data, error } = await client(QNH).functions.invoke("store-status", { body: { bundle_ids: bundleIds } });
+  const body = { bundle_ids: bundleIds, ...(downloadsSince ? { downloads_since: downloadsSince } : {}) };
+  const { data, error } = await client(QNH).functions.invoke("store-status", { body });
   if (error) {
     // FunctionsHttpError: the function's JSON is in error.context
     const body = await error.context?.json?.().catch(() => null);

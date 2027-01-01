@@ -14,7 +14,10 @@ export const APPS = [
     // progress bar on "Heute" and the app page
     goal: { key: "pilots", target: 50, label: "Beta-Ziel", unit: "Piloten" },
     // tab "Store & Builds": App Store Connect (bundle ID) and Codemagic (part of the Codemagic app name)
-    store: { bundleId: "ch.umbricht.downwind", codemagic: "downwind" },
+    // `launched`: App Store downloads from that day on (card on the overview, needs ASC_VENDOR_NUMBER, docs/store-setup.md)
+    store: { bundleId: "ch.umbricht.downwind", codemagic: "downwind", launched: "2027-01-01" },
+    // card «Seit dem Start» on the overview: registered pilots without test accounts (Edge Function admin-pilots of the app)
+    pilots: true,
     // tab "Verlauf": columns of admin_timeseries(); "line" = running total, "bar" = count per day/week
     trend: [
       { key: "pilots_total", kind: "line", label: "Piloten total" },

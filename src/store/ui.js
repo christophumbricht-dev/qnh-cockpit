@@ -2,6 +2,7 @@
 import { esc, relTime, num } from "../format.js";
 import { DEMO } from "../api.js";
 import { loadStoreStatus } from "./data.js";
+import { downloadsState, lastDownloadDay, launchRows } from "./launch.js";
 
 // [label, tone]  tone: ok | info | alert | muted
 const VERSION_STATE = {
@@ -45,6 +46,8 @@ const state = (map, s) => map[s] ?? [String(s ?? "–").replaceAll("_", " ").toL
 const pill = ([label, tone]) => `<span class="st-pill ${tone}">${esc(label)}</span>`;
 const stars = (n) => `<span class="stars" aria-label="${n} von 5 Sternen">${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}</span>`;
 const WEEK = 7 * 864e5;
+const WEEKDAY = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const dayLabel = (day) => { const d = new Date(`${day}T12:00:00Z`); return `${WEEKDAY[d.getUTCDay()]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}.`; };
 
 export function createStore({ S, render, toast, errorText }) {
   S.store = { value: null, loading: false, error: null };
@@ -59,7 +62,8 @@ export function createStore({ S, render, toast, errorText }) {
     st.loading = true;
     render();
     try {
-      st.value = await loadStoreStatus(ids);
+      const since = appsWithStore(apps).map((a) => a.store.launched).filter(Boolean).sort()[0] ?? null;
+      st.value = await loadStoreStatus(ids, since);
       st.error = null;
     } catch (err) {
       st.error = err;
@@ -150,7 +154,36 @@ export function createStore({ S, render, toast, errorText }) {
     </section>`;
 
     return `${head}${setup}${errors}<div class="store-grid">${storeCard}${tfCard}${cmCard}</div>${revCard}
-      <p class="hint">Nur lesen – Einreichen und Freigeben machst du weiterhin in App Store Connect. Download-Zahlen folgen später.</p>`;
+      <p class="hint">Nur lesen – Einreichen und Freigeben machst du weiterhin in App Store Connect. Downloads und Piloten stehen in der Übersicht.</p>`;
+  }
+
+  // card «Seit dem Start» on the app overview: downloads (App Store) and registered pilots (pilots = S.data entry of admin-pilots)
+  function launchCard(a, pilots) {
+    const dl = forApp(a)?.downloads ?? null;
+    const dlState = a.store?.launched ? downloadsState(S.store.value, a.store.bundleId) : null;
+    const last = lastDownloadDay(dl);
+    const p = pilots?.value ?? null;
+    const sign = (n) => (n > 0 ? `+${num(n)}` : num(n ?? 0));
+    const stateLine = (s) => `<p class="${s.tone === "error" ? "error" : "muted"} small">${esc(s.text)}${s.tone === "setup" ? ` Anleitung: <code>docs/store-setup.md</code>, Teil 6.` : ""}</p>`;
+
+    const dlBox = !a.store?.launched ? "" : `<div class="launch-box"><span class="tile-label">Downloads</span>
+      ${dl && !dlState ? `<span class="launch-num">${num(dl.total.downloads)}</span>
+        <span class="tile-sub">${last ? `${esc(dayLabel(last.day))} ${sign(last.downloads)}` : "erster Tag noch offen"} · App Store, Apple meldet einen Tag später</span>`
+        : `<span class="launch-num muted">–</span>${stateLine(dlState ?? { tone: "muted", text: "Fragt Apple …" })}`}
+    </div>`;
+    const pBox = !a.pilots ? "" : `<div class="launch-box"><span class="tile-label">Angemeldete Piloten</span>
+      ${p ? `<span class="launch-num">${num(p.total)}</span>
+        <span class="tile-sub">heute ${sign(p.today)} · 7 Tage ${sign(p.last_7d)} · ohne ${num(p.test_hidden)} Testkonten</span>`
+        : pilots?.error ? `<span class="launch-num muted">–</span><p class="error small">${esc(errorText(pilots.error))}</p>`
+        : `<span class="launch-num muted">–</span><p class="muted small">Lädt …</p>`}
+    </div>`;
+
+    const rows = launchRows(dl, p, 14);
+    const cell = (v) => (v === undefined ? `<td class="muted">·</td>` : v === null ? `<td class="muted">offen</td>` : `<td>${num(v)}</td>`);
+    const table = rows.length ? `<table class="launch-days"><thead><tr><th>Tag</th>${a.store?.launched ? "<th>Downloads</th>" : ""}${a.pilots ? "<th>Neue Piloten</th>" : ""}</tr></thead>
+      <tbody>${rows.map((r) => `<tr><th>${esc(dayLabel(r.day))}</th>${a.store?.launched ? cell(r.downloads) : ""}${a.pilots ? cell(r.pilots) : ""}</tr>`).join("")}</tbody></table>` : "";
+    return `<section class="card launch-card"><h3>Seit dem Start</h3><div class="launch-nums">${dlBox}${pBox}</div>${table}
+      <p class="hint">Downloads = Erstinstallationen aus dem Verkaufsbericht von Apple (Tage nach US-Zeit). Piloten = Konten ohne Testkonten und gesperrte.</p></section>`;
   }
 
   function onClick(el, apps) {
@@ -160,5 +193,5 @@ export function createStore({ S, render, toast, errorText }) {
     return true;
   }
 
-  return { load, view, todos, onClick };
+  return { load, view, todos, onClick, launchCard };
 }
