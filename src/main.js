@@ -22,6 +22,7 @@ import { createBriefing } from "./briefing/ui.js";
 import { createShop } from "./shop/ui.js";
 import { createClubs } from "./clubs/ui.js";
 import { createProject } from "./project/ui.js";
+import { groupOf, groupTabs, groupTarget } from "./tabs.js";
 import { financeConfigured } from "./finance/data.js";
 import { zurichToday } from "./finance/calc.js";
 import { FOCUS_RELOAD_MS } from "./refresh.js";
@@ -398,11 +399,24 @@ function pageHead() {
   return `<header class="page-head" style="--app:${esc(a.color)}">
     <div class="ph-title">${appBadge(a, "lg")}<div><h1>${esc(a.name)}</h1><p class="muted">${esc(a.tagline ?? "")}</p></div>
       ${user ? `<div class="who"><span class="muted">${esc(user.email ?? "")}</span><button class="link" data-action="sign-out" data-app="${a.id}">Abmelden</button></div>` : ""}</div>
-    ${`<nav class="subtabs">${tabs.map((t) => {
-      const n = t === "overview" ? 0 : badge(a, t, stats);
-      return `<a href="#${a.id}${t === "overview" ? "" : `/${t}`}" class="subtab${S.tab === t ? " on" : ""}">${t === "overview" && a.core ? a.coreTab : TAB_LABELS[t]}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
-    }).join("")}</nav>`}
+    ${subtabs(a, tabs, stats)}
   </header>`;
+}
+
+// standard tab groups (src/tabs.js): five at most on top, the tabs of the open group as chips below
+function subtabs(a, tabs, stats) {
+  const count = (t) => (t === "overview" ? 0 : badge(a, t, stats));
+  const href = (t) => `#${a.id}${t === "overview" ? "" : `/${t}`}`;
+  const label = (t) => (t === "overview" && a.core ? a.coreTab : TAB_LABELS[t]);
+  const groups = groupTabs(tabs);
+  const open = groupOf(groups, S.tab);
+  const top = groups.map((g) => {
+    const n = g.tabs.reduce((sum, t) => sum + count(t), 0);
+    const name = g.tabs.length === 1 ? label(g.tabs[0]) : g.id === "overview" && a.core ? a.coreTab : g.label;
+    return `<a href="${href(groupTarget(g, S.tab, count))}" class="subtab${g === open ? " on" : ""}">${esc(name)}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
+  }).join("");
+  const chips = open.tabs.length > 1 ? `<nav class="chips subchips">${open.tabs.map((t) => { const n = count(t); return `<a href="${href(t)}" class="chip${S.tab === t ? " on" : ""}">${esc(label(t))}${n ? ` <span class="badge">${n}</span>` : ""}</a>`; }).join("")}</nav>` : "";
+  return `<nav class="subtabs">${top}</nav>${chips}`;
 }
 
 function badge(a, tab, stats) {

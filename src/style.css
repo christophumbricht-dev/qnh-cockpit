@@ -135,6 +135,8 @@ kbd { font: 500 11px/1 var(--mono); border: 1px solid currentColor; border-radiu
 .subtab { display: flex; align-items: center; gap: 6px; padding: 10px 12px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; font-weight: 600; }
 .subtab:hover { color: var(--ink); }
 .subtab.on { color: var(--ink); border-color: var(--app, var(--brand)); }
+.subchips { margin-top: 12px; }
+.subchips .chip { text-decoration: none; }
 
 /* ---- blocks & cards ---- */
 .block { margin-top: 26px; }

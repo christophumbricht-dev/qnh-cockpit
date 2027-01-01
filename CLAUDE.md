@@ -16,6 +16,8 @@ Internal dashboard of QNH GmbH (owner: Christoph Umbricht) for all its apps. Tal
 | `src/main.js` | state, rendering (template strings, always `esc()` user data), events |
 | `src/format.js` | pure helpers, unit-tested in `tests/` |
 
+**Project tabs** (1.1.2027, Christoph «reiter aufräumen … für die anderen projekte auch so standardisieren»): every project page shows at most five standard groups, `TAB_GROUPS` in `src/tabs.js` (Übersicht = overview + trend, Eingang = feedback + errors + reports + verify, E-Mail, Store = store + beta, Roadmap); a group with several tabs shows them as chips below; only groups the project has; URLs still name the single tab. New tabs go into one of these groups. Tests `tests/tabs.test.mjs`.
+
 **Layout:** desktop sidebar = Für dich (start page, was «Heute» until 20.12.2026) · Aufgaben (the roadmap, `#roadmap`) · Finanzen, then «Apps», then «Social» with one sub-link per channel (`#social/<appId>` sets the Social filter), Hangar at the bottom. Phone (≤ 860px): bottom bar Heute · Aufgaben · Apps (`#apps`) · Social · Finanzen (items marked `desk-only` / `phone-only`); Hangar, search, theme, refresh, sign-out sit in the menu sheet behind the initials; the round + (`S.sheet = "new"`) adds a task, a bill, a post or a package from anywhere. Sheets make `.shell` inert and keep the focus. «Heute»: date + calendar week, four instruments, lanes, side column «Als Nächstes» / «Diese Woche auf Sendung» / «Geld». Since 20.12.2026 the Hangar is only in the search and the phone menu, «Themen» and «An Claude» are gone.
 
 ## Apps
