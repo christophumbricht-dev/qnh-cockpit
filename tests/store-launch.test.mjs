@@ -40,6 +40,11 @@ describe("downloadsState", () => {
     assert.deepEqual(downloadsState({ configured: { asc: true, sales: true }, apps: { [B]: { downloads_error: "Downloads: 403" } } }, B), { tone: "error", text: "Downloads: 403" });
     assert.match(downloadsState({ configured: { asc: true, sales: true }, apps: { [B]: { errors: ["App Store Connect: keine App"] } } }, B).text, /keine App/);
   });
+  it("shows the note when Apple has no report yet", () => {
+    const note = { tone: "muted", text: "Apple hat noch keinen Verkaufsbericht." };
+    assert.deepEqual(downloadsState({ configured: { asc: true, sales: true }, apps: { [B]: { downloads: { ...dl, note } } } }, B), note);
+    assert.equal(downloadsState({ configured: { asc: true, sales: true }, apps: { [B]: { downloads: { ...dl, note: { tone: "error", text: "x" } } } } }, B).tone, "error");
+  });
   it("is null when the numbers are there", () => {
     assert.equal(downloadsState({ configured: { asc: true, sales: true }, apps: { [B]: { downloads: dl } } }, B), null);
   });

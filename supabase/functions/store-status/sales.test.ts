@@ -48,6 +48,7 @@ function salesFetch(files: Record<string, string | number>, calls: string[] = []
     calls.push(`${url.searchParams.get("filter[frequency]")} ${date}`);
     const f = files[date];
     if (f === undefined) return new Response(JSON.stringify({ errors: [{ code: "NOT_FOUND" }] }), { status: 404 });
+    if (f === 400) return new Response(JSON.stringify({ errors: [{ status: "400", code: "PARAMETER_ERROR.INVALID", title: "A parameter has an invalid value", detail: "Invalid vendor number specified. Try again." }] }), { status: 400 });
     if (typeof f === "number") return new Response(JSON.stringify({ errors: [{ detail: "nope" }] }), { status: f });
     return new Response(await gzip(f), { status: 200 });
   }) as typeof fetch;
@@ -105,4 +106,30 @@ Deno.test("storeStatus: downloads only with vendor number and downloads_since", 
   const broken = await storeStatus({ ...base(fetchFn, now), asc: key, sales: { vendor: "85012345", key: { ...key, privateKey: "xx" } } }, ["ch.umbricht.downwind"], { since: "2027-01-01" });
   assert(String(broken.apps["ch.umbricht.downwind"].downloads_error).includes("unlesbar"));
   assertEquals(broken.apps["ch.umbricht.downwind"].name, "Downwind");
+});
+
+Deno.test("downloads: «Invalid vendor number» on one day counts as not there yet, the rest still adds up", async () => {
+  const files = { "2027-01-01": tsv(row("1", 4)), "2027-01-02": 400 };
+  const d = await downloads(base(salesFetch(files), "2027-01-06T08:00:00Z"), "TOKEN", "85012345", "APP1", "2027-01-01");
+  assertEquals(d.total.downloads, 4);
+  assertEquals(d.days.map((x) => [x.day, x.downloads]), [["2027-01-01", 4], ["2027-01-02", null], ["2027-01-03", 0], ["2027-01-04", null], ["2027-01-05", null]]);
+  assertEquals(d.note, undefined);
+});
+
+Deno.test("downloads: every report refused → a German note, after a week a hint to check the vendor number", async () => {
+  const d = await downloads(base(salesFetch({ "2027-01-01": 400 }), "2027-01-02T08:00:00Z"), "TOKEN", "85012345", "APP1", "2027-01-01");
+  assertEquals(d.days, [{ day: "2027-01-01", downloads: null, redownloads: null, updates: null }]);
+  assertEquals(d.note?.tone, "muted");
+  assertMatch(String(d.note?.text), /noch keinen Verkaufsbericht/);
+  const all400: Record<string, number> = {};
+  for (let i = 1; i <= 11; i++) all400[`2027-01-${String(i).padStart(2, "0")}`] = 400;
+  const late = await downloads(base(salesFetch(all400), "2027-01-12T08:00:00Z"), "TOKEN", "85012345", "APP1", "2027-01-01");
+  assertEquals(late.note?.tone, "error");
+  assertMatch(String(late.note?.text), /ASC_VENDOR_NUMBER/);
+});
+
+Deno.test("downloads: another 400 still fails the block", async () => {
+  const fetchFn = (async () => new Response(JSON.stringify({ errors: [{ detail: "Something else" }] }), { status: 400 })) as unknown as typeof fetch;
+  const err = await downloads(base(fetchFn, "2027-01-02T08:00:00Z"), "TOKEN", "85012345", "APP1", "2027-01-01").then(() => null, (e) => e);
+  assertMatch(String(err?.message), /Something else/);
 });

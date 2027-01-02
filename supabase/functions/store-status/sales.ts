@@ -77,9 +77,13 @@ export function reportPlan(since: string, now: Date) {
 }
 
 export class SalesError extends Error {}
+// Apple answers 400 «Invalid vendor number specified» for an account that has no report yet (before or just
+// after the first day in the store). Such a report counts as "not there yet", like a fresh 404.
+const NO_REPORT = Symbol("no report");
+const noReport = (status: number, text: string) => status === 400 && /invalid vendor number/i.test(text);
 export const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-async function report(deps: Deps, token: string, vendor: string, appleId: string, frequency: "DAILY" | "MONTHLY", date: string): Promise<Units | null> {
+async function report(deps: Deps, token: string, vendor: string, appleId: string, frequency: "DAILY" | "MONTHLY", date: string): Promise<Units | null | typeof NO_REPORT> {
   const q = new URLSearchParams({
     "filter[frequency]": frequency, "filter[reportDate]": date, "filter[reportSubType]": "SUMMARY",
     "filter[reportType]": "SALES", "filter[vendorNumber]": vendor, "filter[version]": "1_0",
@@ -89,6 +93,7 @@ async function report(deps: Deps, token: string, vendor: string, appleId: string
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
     const e = j?.errors?.[0];
+    if (noReport(r.status, `${e?.detail ?? ""} ${e?.title ?? ""}`)) return NO_REPORT;
     if (r.status === 401) throw new SalesError("Downloads: Schlüssel ungültig oder abgelaufen (401)");
     if (r.status === 403) throw new SalesError("Downloads: Der Schlüssel darf keine Verkaufsberichte lesen (403). Er braucht die Rolle Sales, Finance oder Admin.");
     throw new SalesError(`Downloads: ${e?.detail ?? e?.title ?? `HTTP ${r.status}`}`);
@@ -101,7 +106,11 @@ export type Downloads = {
   total: Units;
   days: { day: string; downloads: number | null; redownloads: number | null; updates: number | null }[];   // null = report not there yet
   months: { month: string; downloads: number }[];
+  note?: { tone: "muted" | "error"; text: string };   // every report was refused as «no report yet»
 };
+
+export const NOTE_FIRST = "Apple hat noch keinen Verkaufsbericht. Der erste kommt etwa einen Tag nach dem Start.";
+export const NOTE_VENDOR = "Apple hat seit über einer Woche keinen Verkaufsbericht und meldet «Invalid vendor number». Prüfe ASC_VENDOR_NUMBER (App Store Connect → Zahlungen und Finanzberichte, oben links).";
 
 // Downloads of one app (Apple ID from /v1/apps) from `since` (YYYY-MM-DD) up to yesterday.
 export async function downloads(deps: Deps, token: string, vendor: string, appleId: string, since: string): Promise<Downloads> {
@@ -112,24 +121,38 @@ export async function downloads(deps: Deps, token: string, vendor: string, apple
   const jobs: (() => Promise<void>)[] = [];
   const months: Downloads["months"] = [];
   const days: Downloads["days"] = [];
+  let asked = 0, refused = 0;
+  const get = async (frequency: "DAILY" | "MONTHLY", date: string) => {
+    asked++;
+    const u = await report(deps, token, vendor, appleId, frequency, date);
+    if (u === NO_REPORT) refused++;
+    return u;
+  };
   for (const m of plan.months) jobs.push(async () => {
-    const u = (await report(deps, token, vendor, appleId, "MONTHLY", m)) ?? zero();
+    const r = await get("MONTHLY", m);
+    const u = r && r !== NO_REPORT ? r : zero();
     add(u);
     months.push({ month: m, downloads: u.downloads });
   });
   const recent = iso(new Date(now.getTime() - 2 * DAY));
   for (const d of plan.days) jobs.push(async () => {
-    const u = await report(deps, token, vendor, appleId, "DAILY", d);
+    const r = await get("DAILY", d);
+    const u = r === NO_REPORT ? null : r;
     if (u) add(u);
-    // no report: nothing sold that day, or Apple is not done yet (the last two days)
-    const x = u ?? (d < recent ? zero() : null);
+    // no report: nothing sold that day, or Apple is not done yet (the last two days); refused: not there yet
+    const x = u ?? (r !== NO_REPORT && d < recent ? zero() : null);
     days.push({ day: d, downloads: x?.downloads ?? null, redownloads: x?.redownloads ?? null, updates: x?.updates ?? null });
   });
   // a few at a time (Apple allows about 3600 calls an hour)
   for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map((j) => j()));
   months.sort((a, b) => a.month.localeCompare(b.month));
   days.sort((a, b) => a.day.localeCompare(b.day));
-  return { since, total, days, months };
+  const out: Downloads = { since, total, days, months };
+  if (asked && refused === asked) {
+    const old = now.getTime() - Date.parse(`${since}T00:00:00Z`) > 8 * DAY;
+    out.note = old ? { tone: "error", text: NOTE_VENDOR } : { tone: "muted", text: NOTE_FIRST };
+  }
+  return out;
 }
 
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;

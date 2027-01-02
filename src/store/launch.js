@@ -23,6 +23,8 @@ export function downloadsState(storeValue, bundleId) {
   if (!storeValue.configured?.asc) return { tone: "setup", text: "App Store Connect noch nicht verbunden." };
   if (!storeValue.configured?.sales) return { tone: "setup", text: "Noch nicht verbunden: Es fehlt die Vendor-Nummer." };
   if (app?.downloads_error) return { tone: "error", text: app.downloads_error };
+  // Apple refused every report as «no report yet» (sales.ts): a short German note instead of Apple's English
+  if (app?.downloads?.note) return { tone: app.downloads.note.tone === "error" ? "error" : "muted", text: String(app.downloads.note.text) };
   if (!app?.downloads) return { tone: "error", text: (app?.errors ?? [])[0] ?? "Keine Download-Zahlen erhalten." };
   return null;
 }
