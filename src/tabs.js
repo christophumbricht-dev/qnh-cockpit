@@ -2,7 +2,7 @@
 // standardisieren»). At most five groups on top; a group with more than one tab shows its tabs as chips below.
 // A project only shows the groups it has tabs for. The URL still names the single tab (#downwind/feedback).
 export const TAB_GROUPS = [
-  { id: "overview", label: "Übersicht", tabs: ["overview", "trend"] },
+  { id: "overview", label: "Übersicht", tabs: ["overview", "trend", "users"] },
   { id: "inbox", label: "Eingang", tabs: ["feedback", "errors", "reports", "verify"] },
   { id: "mail", label: "E-Mail", tabs: ["mail"] },
   { id: "store", label: "Store", tabs: ["store", "beta"] },

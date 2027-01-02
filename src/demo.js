@@ -50,6 +50,31 @@ export function pilots() {
   const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), new: news[i] ?? 0 })).reverse();
   return delay({ total: 37, today: news[0], last_7d: news.slice(0, 7).reduce((a, b) => a + b, 0), banned: 0, test_hidden: 5, days });
 }
+// users overview: invented pilots (names say «Demo», ICAO codes are real airfields)
+const iso = (days) => new Date(Date.now() - days * 864e5).toISOString();
+const demoUsers = [
+  ["d1", "Demo Pilot A", "iphone", 40, 0.1, 18, 24.5, 1, 3, 1, 6, "LSZB"],
+  ["d2", "Demo Pilot B", "android", 35, 2, 6, 7.2, 3, 1, 0, 2, "LSZF"],
+  ["d3", "Demo Pilot C", "iphone", 30, 9, 2, 1.8, 9, 1, 1, 4, "LSZG"],
+  ["d4", "Demo Pilot D", "unbekannt", 12, 20, 0, 0, null, 0, 0, 0, ""],
+  ["d5", "Demo Pilot E", "beide", 3, 0.5, 4, 5.5, 1, 2, 2, 8, "LSGS"],
+].map(([id, name, platform, since, act, flights, hours, lastFl, aircraft, clubs, wingmen, home]) => ({
+  id, name, platform, home, created_at: iso(since), last_active: iso(act), flights, hours, last_flight: lastFl === null ? null : iso(lastFl),
+  aircraft, clubs, wingmen, photos: flights * 2, challenges: Math.min(flights, 5), feedback: id === "d2" ? 1 : 0,
+}));
+export const users = () => delay(demoUsers);
+export function user(id) {
+  const u = demoUsers.find((x) => x.id === id);
+  if (!u) return delay(null);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(); d.setUTCDate(15); d.setUTCMonth(d.getUTCMonth() - 11 + i);
+    const f = i < 9 ? 0 : Math.round(u.flights * [0.2, 0.3, 0.5][i - 9]);
+    return { month: d.toISOString().slice(0, 7), flights: f, hours: Math.round(f * 13) / 10 };
+  });
+  const airfields = u.flights ? [{ icao: u.home || "LSZB", flights: u.flights }, { icao: u.home === "LSZF" ? "LSZB" : "LSZF", flights: Math.ceil(u.flights / 3) }] : [];
+  return delay({ ...u, months, airfields, features: { logbook: u.flights, challenges: u.challenges, photos: u.photos, clubs: u.clubs, wingmen: u.wingmen },
+    feedback_list: u.feedback ? [{ created_at: iso(3), text: "Demo-Feedback: Export als PDF wäre schön.", app_version: "1.0 (50)" }] : [] });
+}
 export const feedback = () => delay(fb);
 export const errors = () => delay(errs);
 export const beta = () => delay(betaRows);

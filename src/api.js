@@ -148,6 +148,24 @@ export async function pilots(app) {
   return data;
 }
 
+// users overview (Edge Function admin-pilots, op users / user; admins only; no e-mails, tracks or messages)
+async function pilotsOp(app, body) {
+  const { data, error } = await client(app).functions.invoke("admin-pilots", { body });
+  if (error) {
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? error.message);
+  }
+  return data;
+}
+export async function appUsers(app) {
+  if (DEMO) return demo.users();
+  return (await pilotsOp(app, { op: "users" })).users ?? [];
+}
+export async function appUser(app, id) {
+  if (DEMO) return demo.user(id);
+  return (await pilotsOp(app, { op: "user", id })).user ?? null;
+}
+
 // e-mails to pilots (Edge Function admin-mail of the app, admins only; sending only through hello@flydownwind.ch)
 async function mailCall(app, body) {
   const { data, error } = await client(app).functions.invoke("admin-mail", { body });

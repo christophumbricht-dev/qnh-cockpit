@@ -18,6 +18,8 @@ export const APPS = [
     store: { bundleId: "ch.umbricht.downwind", codemagic: "downwind", launched: "2027-01-01" },
     // card «Seit dem Start» on the overview: registered pilots without test accounts (Edge Function admin-pilots of the app)
     pilots: true,
+    // tab «Nutzer» (group Übersicht): pilots with activity, from admin-pilots op users/user; shown once USERS_LIVE (src/users/logic.js)
+    users: true,
     // tab "Verlauf": columns of admin_timeseries(); "line" = running total, "bar" = count per day/week
     trend: [
       { key: "pilots_total", kind: "line", label: "Piloten total" },

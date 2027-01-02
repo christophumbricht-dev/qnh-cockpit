@@ -13,6 +13,7 @@ import { createQnh } from "./qnh/ui.js";
 import { qnhReady } from "./qnh/data.js";
 import { createStore } from "./store/ui.js";
 import { createMail } from "./mail/ui.js";
+import { createUsers, usersShown } from "./users/ui.js";
 import { createStudio } from "./studio/ui.js";
 import { createFinance } from "./finance/ui.js";
 import { createLeitstand } from "./leitstand/ui.js";
@@ -29,7 +30,7 @@ import { FOCUS_RELOAD_MS } from "./refresh.js";
 import { briefingTime, buildAgenda, isoWeek, laneForDate, urgentDraft, urgentOnly } from "./today.js";
 
 const TREND_RANGES = [[30, "30 Tage"], [91, "3 Monate"], [182, "6 Monate"], [365, "1 Jahr"]];
-const TAB_LABELS = { overview: "Übersicht", store: "Store & Builds", roadmap: "Roadmap", trend: "Verlauf", feedback: "Feedback", errors: "Fehler", beta: "Beta", verify: "Verifizierung", reports: "Meldungen", mail: "E-Mail" };
+const TAB_LABELS = { overview: "Übersicht", store: "Store & Builds", roadmap: "Roadmap", trend: "Verlauf", feedback: "Feedback", errors: "Fehler", beta: "Beta", verify: "Verifizierung", reports: "Meldungen", mail: "E-Mail", users: "Nutzer" };
 const ERROR_DAYS = [1, 7, 30];
 
 // Photos by Jürg Umbricht (@exploring_the_skies), retouched and published on flydownwind.ch with his OK.
@@ -64,6 +65,7 @@ const SCOPES = [{ id: "qnh", name: "QNH", color: "#0B7285" }, ...[...APPS, ...BR
 const qnh = createQnh({ S, render: () => render(), toast: (t) => toast(t), errorText, scopes: SCOPES });
 const store = createStore({ S, render: () => render(), toast: (t) => toast(t), errorText });
 const mail = createMail({ S, render: () => render(), toast: (t) => toast(t), errorText });
+const users = createUsers({ S, render: () => render(), errorText, appById });
 const social = createSocial({ S, render: (force) => render(force), toast: (t) => toast(t), errorText, appName: (id) => appById(id)?.name ?? id,
   appBadge: (id, platform) => appBadge(channelOf(id, platform) ?? appById(id) ?? { name: id, color: "#0B7285" }), brands: () => [...APPS, ...BRANDS].map(({ id, name }) => ({ id, name })), channelName, studioFor: (id) => studio.itemForPost(id),
   // Social is «Strategie & Intelligence» (25.12.2026): its Planung and Prognose come from the studio
@@ -101,7 +103,7 @@ const STUDIO_MODES = [["sichten", "Sichten"], ["beitraege", "Beiträge"], ["komm
 const POSTS = "#studio/beitraege";
 const GLOBAL_TABS = ["today", "briefing", "leitstand", "social", "studio", "claude", "roadmap-all", "hangar", "finance", "apps"];
 const isAppPage = () => !GLOBAL_TABS.includes(S.tab);
-const appTabs = (a) => ["overview", ...(a.offline ? [] : a.tabs ?? []), ...(a.store ? ["store"] : []), "roadmap"];
+const appTabs = (a) => ["overview", ...(a.offline ? [] : a.tabs ?? []), ...(a.users && usersShown() ? ["users"] : []), ...(a.store ? ["store"] : []), "roadmap"];
 
 // ---------------------------------------------------------------------------
 // Theme (per browser; a convenience only)
@@ -184,6 +186,7 @@ function ensureData(force = false) {
   if (S.tab === "errors") load(a, `errors${S.errorDays}`, () => api.errors(a, S.errorDays), force);
   if (S.tab === "beta") load(a, "beta", () => api.betaSignups(a), force);
   if (S.tab === "mail") mail.load(a, force);
+  if (S.tab === "users") users.load(a, force);
 }
 
 // #  #social  #downwind  #downwind/feedback
@@ -461,6 +464,7 @@ function view() {
   if (S.tab === "verify") return verifyView(a);
   if (S.tab === "reports") return reportsView(a);
   if (S.tab === "mail") return mail.view(a);
+  if (S.tab === "users") return users.view(a);
   return "";
 }
 
@@ -1227,6 +1231,7 @@ root.addEventListener("click", async (e) => {
   if (/^(rm|hg)-/.test(action)) return qnh.onClick(action, el);
   if (action.startsWith("store-")) return store.onClick(el, APPS);
   if (action.startsWith("mail-")) return mail.onClick(action, el);
+  if (action.startsWith("users-")) return users.onClick(action, el);
   if (action.startsWith("fin-")) return finance.onClick(action, el);
   if (action.startsWith("shop-")) return shop.onClick(action, el);
   if (action.startsWith("clubs-")) return clubs.onClick(action, el);
