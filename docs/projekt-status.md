@@ -49,6 +49,18 @@ Seit 1.1.2027 (Christoph: Dockside als Projekt mit eigenem Reiter). Ein Projekt 
   ],
   "open": [
     { "title": "Offener Punkt", "who": "christoph", "due": "2027-01-05", "note": "…" }
+  ],
+  "milestones": [
+    { "date": "2027-01-02", "title": "R22 mit Orville", "state": "done", "area": "Release" },
+    { "date": "2027-01-03", "end": "2027-01-17", "title": "Bauarten", "state": "next", "area": "Module" },
+    { "date": "2027-01-18", "end": "2027-01-24", "title": "Testwoche", "state": "planned", "area": "Test" }
+  ],
+  "gates": [
+    { "id": "G1", "date": "2027-01-17", "title": "Feature-Stopp", "criteria": [{ "text": "Alle Tests grün", "done": true }, { "text": "Alle Module fertig", "done": false }] },
+    { "id": "G3", "date": null, "title": "Verkauf", "criteria": [{ "text": "Verkaufsweg und Preis", "done": false }] }
+  ],
+  "areas": [
+    { "name": "Module", "done": 3, "total": 8 }
   ]
 }
 ```
@@ -57,3 +69,7 @@ Seit 1.1.2027 (Christoph: Dockside als Projekt mit eigenem Reiter). Ein Projekt 
 - `links[].url`: nur `https://`.
 - `panel.scale`: Höchstnote (zum Beispiel 10); `scores` frei benannt, Zahlen. Neueste Runde zuletzt oder zuerst, das Cockpit sortiert nach `date`.
 - `open[].who`: `christoph` oder `claude`.
+- `milestones[]` (seit 2.1.2027, Block «Plan»): `date`, freiwillig `end` (Enddatum, eingeschlossen), `title`, `state` (`done` grün, `next` petrol, `planned` grau), `area`. Am Computer ein Balken pro Meilenstein mit einer Linie «heute», am Handy ein senkrechter Zeitstrahl. Sobald es Meilensteine gibt, fällt die Karte «Zeitplan» (`schedule`) weg.
+- `gates[]`: `id` (zum Beispiel `G1`), `date` oder `null` (Datum offen), `title`, `criteria[]` mit `text` und `done` (true/false). Am Computer eine gestrichelte Linie im Zeitstrahl und eine Karte mit den Kriterien (✓ erfüllt, ○ offen); am Handy eine Raute mit «N von M erfüllt» und dem ersten offenen Kriterium. «Bis G1» oben zählt die Tage bis zum nächsten Gate, das noch nicht erfüllt ist.
+- `areas[]`: `name`, `done`, `total`. Wird geprüft und gespeichert, aber noch nicht angezeigt.
+- Am Handy zeigt «Wartet auf dich» alle `open` mit `who: "christoph"` (3 sichtbar, «und N weitere»), rechts `due` oder eine kurze `note` wie «5 Min».

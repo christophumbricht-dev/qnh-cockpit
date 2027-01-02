@@ -42,7 +42,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.log(`${id}: ${r.ok ? "ok" : "FEHLER"}${r.file ? ` (${r.file})` : ""}`);
     for (const e of r.errors) console.log(`  Fehler: ${e}`);
     for (const w of r.warnings ?? []) console.log(`  Hinweis: ${w}`);
-    if (r.ok) console.log(`  ${r.status.releases.length} Releases, ${r.status.links.length} Links, ${r.status.schedule.length} Termine, ${r.status.panel?.rounds.length ?? 0} Gremium-Runden, ${r.status.open.length} offene Punkte`);
+    if (r.ok) console.log(`  ${r.status.releases.length} Releases, ${r.status.links.length} Links, ${r.status.schedule.length} Termine, ${r.status.panel?.rounds.length ?? 0} Gremium-Runden, ${r.status.open.length} offene Punkte, ${r.status.milestones.length} Meilensteine, ${r.status.gates.length} Gates`);
     bad ||= !r.ok;
   }
   if (process.argv.includes("--upload") && !bad) {

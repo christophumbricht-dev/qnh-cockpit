@@ -2,8 +2,12 @@
 // project's chat keeps in its folder (docs/projekt-status.md). Read only; every text is escaped.
 import { esc, relTime } from "../format.js";
 import { loadStatus } from "./data.js";
-import { checkStatus, current, daysUntil, scheduleState, scoreNames } from "./logic.js";
+import { checkStatus, current, daysUntil, gateDone, lastScore, nextGate, planList, scheduleState, scoreNames, timeline } from "./logic.js";
 
+const MS_LABEL = { done: "fertig", next: "als Nächstes", planned: "geplant" };
+const shortDay = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("de-CH", { day: "numeric", month: "numeric" }) : "");
+const span = (m) => `${shortDay(m.date)}${m.end && m.end !== m.date ? ` bis ${shortDay(m.end)}` : ""}`;
+const pct = (n) => `${Math.max(0, Math.min(100, n)).toFixed(2)}%`;
 const STATE_LABEL = { live: "live", next: "als Nächstes", planned: "geplant", done: "abgelöst" };
 const swissDay = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" }) : "");
 const todayCH = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
@@ -85,6 +89,38 @@ export function createProject({ S, render, errorText, id, name }) {
     return `<section class="card"><h3>Offene Punkte</h3>${group("christoph", "Für dich")}${group("claude", "Für Claude")}</section>`;
   }
 
+  // plan on a wide screen: draft 1 (timeline with gates, one card of criteria per gate)
+  function planDesk(p, today) {
+    const t = timeline(p.milestones, p.gates, today);
+    const r = live();
+    const bars = t.rows.map((m) => `<div class="pl-row"><span class="pl-label small" title="${esc(m.title)}">${esc(m.title)}</span>
+      <div class="pl-track"><span class="pl-bar ${esc(m.state)}" style="left:${pct(m.left)};width:${pct(m.width)}" title="${esc(`${m.title} · ${span(m)} · ${MS_LABEL[m.state]}`)}"></span></div></div>`).join("");
+    const over = `<div class="pl-over">${t.ticks.map((k) => `<span class="pl-tick mono small muted" style="left:${pct(k.left)}">${esc(shortDay(k.date))}</span>`).join("")}
+      ${t.gates.map((g) => `<span class="pl-gate" style="left:${pct(g.left)}"><span class="pill pl-gate-pill">${esc(g.id)} ${esc(g.title)}</span></span>`).join("")}
+      <span class="pl-today" style="left:${pct(t.today)}"><span class="mono small">heute</span></span></div>`;
+    const cards = p.gates.map((g) => `<section class="card pl-gatecard"><div class="pl-gatehead"><h3>${esc(g.id)} · ${esc(g.title)}</h3><span class="mono small muted">${g.date ? esc(shortDay(g.date)) : "offen"}</span></div>
+      <ul class="pl-crit">${g.criteria.map((c) => `<li class="${c.done ? "done" : ""}"><span aria-hidden="true">${c.done ? "✓" : "○"}</span> ${esc(c.text)}<span class="sr-only">${c.done ? " (erfüllt)" : " (offen)"}</span></li>`).join("")}</ul></section>`).join("");
+    return `<div class="pl-desk"><div class="pl-head"><h3>Plan</h3>${r ? `<span class="pill proj-live">${esc(r.id)} live</span>` : ""}</div>
+      <section class="card pl-chart">${p.milestones.length ? `<div class="pl-body">${over}${bars}</div>` : `<p class="muted small">Noch keine Meilensteine.</p>`}</section>
+      ${cards ? `<div class="pl-gates">${cards}</div>` : ""}</div>`;
+  }
+
+  // plan on the phone: draft 5 (three numbers, waiting for Christoph, vertical timeline)
+  function planPhone(p, today) {
+    const r = live(), g = nextGate(p.gates, today), score = lastScore(p.panel);
+    const n = g ? daysUntil(g.date, today) : null;
+    const kpi = (label, value) => `<div class="card pl-kpi"><span class="mono small muted">${esc(label)}</span><b>${esc(value)}</b></div>`;
+    const kpis = `<div class="pl-kpis">${kpi("Live", r ? r.id : "–")}${kpi(g ? `Bis ${g.id}` : "Nächstes Gate", g ? (n === 0 ? "heute" : n === 1 ? "1 Tag" : `${n} Tage`) : "–")}${kpi("Gremium", score === null ? "–" : fmt(score))}</div>`;
+    const mineAll = p.open.filter((t) => t.who === "christoph");
+    const wait = mineAll.length ? `<section class="card pl-wait"><h3>Wartet auf dich · ${mineAll.length}</h3><ul class="store-list">${mineAll.slice(0, 3).map((t) => `<li><span>${esc(t.title)}</span><span class="mono small muted">${esc(t.due ? shortDay(t.due) : t.note.length <= 12 ? t.note : "")}</span></li>`).join("")}</ul>
+      ${mineAll.length > 3 ? `<p class="small muted">und ${mineAll.length - 3} weitere</p>` : ""}</section>` : "";
+    const items = planList(p.milestones, p.gates).map((x) => x.kind === "gate"
+      ? `<li class="pl-v pl-vgate"><span class="pl-mark diamond" aria-hidden="true"></span><div class="pl-gatebox"><span class="mono small">GATE ${esc(x.id)} · ${x.date ? esc(shortDay(x.date)) : "Datum offen"}</span><b>${esc(x.title)}</b>
+          <span class="small">${gateDone(x)} von ${x.criteria.length} erfüllt${(() => { const c = x.criteria.find((c) => !c.done); return c ? ` · ${esc(c.text)}` : ""; })()}</span></div></li>`
+      : `<li class="pl-v"><span class="pl-mark dot ${esc(x.state)}" aria-hidden="true"></span><div class="pl-vbody"><div class="pl-vtop"><b>${esc(x.title)}</b><span class="pill pl-${esc(x.state)}">${esc(MS_LABEL[x.state])}</span></div><span class="mono small muted">${esc(span(x))}</span></div></li>`).join("");
+    return `<div class="pl-phone"><h3>Plan</h3>${kpis}${wait}${items ? `<ol class="pl-vlist">${items}</ol>` : ""}</div>`;
+  }
+
   function view() {
     const s = st();
     if (s.row === undefined) return `<p class="muted loading">Lädt …</p>`;
@@ -95,7 +131,8 @@ export function createProject({ S, render, errorText, id, name }) {
     const old = Date.now() - Date.parse(p.updated_at) > 3 * 864e5;
     return `<p class="muted small${old ? " proj-old" : ""}">Stand ${esc(relTime(p.updated_at))}${old ? " · älter als 3 Tage" : ""}</p>
       ${p.summary ? `<p class="proj-summary">${esc(p.summary)}</p>` : ""}
-      <div class="proj-grid">${releasesCard(p)}${scheduleCard(p, today)}${openCard(p)}${linksCard(p)}${panelCard(p)}${bugsCard(p)}${budgetCard(p)}</div>`;
+      ${p.milestones.length || p.gates.length ? `${planDesk(p, today)}${planPhone(p, today)}` : ""}
+      <div class="proj-grid">${releasesCard(p)}${p.milestones.length ? "" : scheduleCard(p, today)}${openCard(p)}${linksCard(p)}${panelCard(p)}${bugsCard(p)}${budgetCard(p)}</div>`;
   }
 
   const live = () => current(status()?.releases ?? []).find((r) => r.state === "live");

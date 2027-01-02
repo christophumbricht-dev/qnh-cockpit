@@ -4,6 +4,7 @@ export const MAX_BYTES = 100_000;
 const SECRET_KEY = /^(pass(wor[dt])?|pwd|token|secret|api_?key|key|private_?key|credentials?)$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const STATES = ["live", "next", "planned", "done"];
+export const MILESTONE_STATES = ["done", "next", "planned"];
 
 const str = (v, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -79,7 +80,27 @@ export function checkStatus(raw) {
     return { title: str(o.title, 200), who: o.who === "claude" ? "claude" : "christoph", due: day(o.due), note: str(o.note) };
   }).filter((t) => t.title);
 
-  const status = { version: 1, updated_at: str(data.updated_at, 40), summary: str(data.summary, 600), releases, links, schedule, panel, bug_classes: bugClasses, budgets, open };
+  // plan (Christoph 2.1.2027, drafts 1 and 5): milestones as bars, gates with criteria, areas for later
+  const milestones = list(data.milestones, 60).map((m, i) => {
+    const o = obj(m) ?? {};
+    if (!day(o.date)) errors.push(`milestones[${i}]: date fehlt (YYYY-MM-DD)`);
+    if (!MILESTONE_STATES.includes(o.state)) warnings.push(`milestones[${i}]: state muss ${MILESTONE_STATES.join(", ")} sein`);
+    const end = day(o.end);
+    return { date: day(o.date), end: end && end >= day(o.date) ? end : "", title: str(o.title, 120), state: MILESTONE_STATES.includes(o.state) ? o.state : "planned", area: str(o.area, 40) };
+  }).filter((m) => m.date && m.title).sort((a, b) => a.date.localeCompare(b.date));
+  const gates = list(data.gates, 12).map((g, i) => {
+    const o = obj(g) ?? {};
+    if (!str(o.id)) errors.push(`gates[${i}]: id fehlt`);
+    if (o.date !== null && o.date !== undefined && !day(o.date)) errors.push(`gates[${i}]: date als YYYY-MM-DD oder null`);
+    const criteria = list(o.criteria, 30).map((c) => { const x = obj(c) ?? {}; return { text: str(x.text, 200), done: x.done === true }; }).filter((c) => c.text);
+    return { id: str(o.id, 12), date: day(o.date), title: str(o.title, 120), criteria };
+  }).filter((g) => g.id).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const areas = list(data.areas, 30).map((a) => {
+    const o = obj(a) ?? {};
+    return { name: str(o.name, 60), done: num(o.done), total: num(o.total) };
+  }).filter((a) => a.name && a.total !== null);
+
+  const status = { version: 1, updated_at: str(data.updated_at, 40), summary: str(data.summary, 600), releases, links, schedule, panel, bug_classes: bugClasses, budgets, open, milestones, gates, areas };
   return { ok: errors.length === 0, status, errors, warnings };
 }
 
@@ -97,4 +118,40 @@ export function scoreNames(rounds) {
   const seen = [];
   for (const r of rounds) for (const k of Object.keys(r.scores)) if (!seen.includes(k)) seen.push(k);
   return seen.sort((a, b) => (b === "Gesamt") - (a === "Gesamt"));
+}
+
+// ---- plan (drafts 1 and 5 of the Dockside chat, 2.1.2027) ----
+const ms = (d) => Date.parse(`${d}T00:00:00Z`);
+const addDays = (d, n) => new Date(ms(d) + n * 864e5).toISOString().slice(0, 10);
+export const gateDone = (g) => g.criteria.filter((c) => c.done).length;
+
+// the gate ahead: the first with a date from today on that is not yet met
+export const nextGate = (gates, today) => gates.find((g) => g.date && g.date >= today && gateDone(g) < g.criteria.length) ?? null;
+
+// desktop timeline: positions in percent of the span; a bar covers whole days (end day included)
+export function timeline(milestones, gates, today) {
+  const dates = [today, ...milestones.flatMap((m) => [m.date, m.end || m.date]), ...gates.map((g) => g.date).filter(Boolean)];
+  const from = dates.reduce((a, b) => (b < a ? b : a));
+  const to = addDays(dates.reduce((a, b) => (b > a ? b : a)), 1);
+  const span = ms(to) - ms(from);
+  const at = (d) => ((ms(d) - ms(from)) / span) * 100;
+  const rows = milestones.map((m) => ({ ...m, left: at(m.date), width: at(addDays(m.end || m.date, 1)) - at(m.date) }));
+  const lines = gates.filter((g) => g.date).map((g) => ({ ...g, left: at(addDays(g.date, 1)) }));
+  const ticks = [];
+  for (let d = from; d < to; d = addDays(d, 1)) if (new Date(ms(d)).getUTCDay() === 1) ticks.push({ date: d, left: at(d) });
+  return { from, to, rows, gates: lines, ticks, today: at(today) + 100 / (span / 864e5) / 2 };
+}
+
+// phone plan: milestones by start day, each gate after everything that starts on or before its day; gates without a date last
+export function planList(milestones, gates) {
+  const items = [...milestones.map((m) => ({ kind: "milestone", key: m.date + "0", ...m })), ...gates.map((g) => ({ kind: "gate", key: (g.date || "9999-99-99") + "1", ...g }))];
+  return items.sort((a, b) => a.key.localeCompare(b.key)).map(({ key, ...x }) => x);
+}
+
+// latest panel score: «Gesamt» of the newest round, else its first score
+export function lastScore(panel) {
+  const r = panel?.rounds?.at(-1);
+  if (!r) return null;
+  const v = r.scores.Gesamt ?? Object.values(r.scores)[0];
+  return v === undefined ? null : v;
 }
